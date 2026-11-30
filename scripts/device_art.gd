@@ -1,133 +1,277 @@
 extends RefCounted
 
+## Draws a gadget on the bench. Every kind shares a chunky housing so the corner
+## screws always sit on it; the face details tell the gadgets apart.
+
+const Paint = preload("res://scripts/paint.gd")
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
+const BOARD := Color("2f5d50")
+const RADIUS := 44.0
 
 
-static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool) -> void:
+static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool, t: float = 0.0) -> void:
 	var palette: Dictionary = device.get("palette", {})
 	var body_color := _color(palette, "body", "c4894f")
 	var accent := _color(palette, "accent", "f2cc8f")
 	var screen := _color(palette, "screen", "2f3d4c")
-	var shadow := Rect2(body.position + Vector2(10, body.size.y - 18), Vector2(body.size.x - 8, 22))
-	ci.draw_colored_polygon(_ellipse(shadow, 8), Color(0.2, 0.12, 0.08, 0.28))
+
+	Paint.soft_shadow(ci, body, RADIUS, Vector2(6, 18), 22.0, 0.5)
+	if str(device.get("kind", "")) == "gamepad" and not opened:
+		_grips(ci, body, body_color)
+	# Side wall gives the housing some thickness.
+	Paint.round_rect(ci, Rect2(body.position + Vector2(0, 12), body.size), RADIUS, body_color.darkened(0.38), body_color.darkened(0.5))
 	if opened:
-		_chunk(ci, body, 26, body_color.darkened(0.22))
-		var cavity := Rect2(body.position + Vector2(30, 48), body.size - Vector2(60, 74))
-		_chunk(ci, cavity, 14, Color("241c16"))
-		var lid := Rect2(body.position + Vector2(40, -6), Vector2(body.size.x - 80, 52))
-		_chunk(ci, lid, 14, body_color.lightened(0.08))
+		_open_housing(ci, body, body_color, t)
 		return
+	Paint.round_rect(ci, body, RADIUS, body_color.lightened(0.14), body_color.darkened(0.08))
+	Paint.round_outline(ci, body.grow(-6), RADIUS - 6, Color(1, 1, 1, 0.16), 2.0)
+	Paint.round_outline(ci, body, RADIUS, body_color.darkened(0.42), 2.5)
+	_screw_bosses(ci, body, body_color)
 	match str(device.get("kind", "")):
 		"headset":
-			_headset(ci, body, body_color, accent, screen)
+			_headset(ci, body, body_color, accent, screen, powered, t)
 		"capture":
-			_capture(ci, body, body_color, accent, screen)
+			_capture(ci, body, body_color, accent, screen, powered, t)
 		"mic":
-			_mic(ci, body, body_color, accent, screen)
+			_mic(ci, body, body_color, accent, screen, powered, t)
 		"stick":
-			_stick(ci, body, body_color, accent, screen)
+			_stick(ci, body, body_color, accent, screen, powered, t)
 		"gamepad":
-			_gamepad(ci, body, body_color, accent, screen)
+			_gamepad(ci, body, body_color, accent, screen, powered, t)
 		_:
-			_handheld(ci, body, body_color, accent, screen)
-	if powered:
-		_face(ci, body, accent)
+			_handheld(ci, body, body_color, accent, screen, powered, t)
+	_status_led(ci, body.position + Vector2(body.size.x * 0.5, 26), powered, t)
 
 
-static func _handheld(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color) -> void:
-	_chunk(ci, body, 28, body_color)
-	var glass := Rect2(body.position + Vector2(36, 32), Vector2(body.size.x - 72, body.size.y * 0.46))
-	_chunk(ci, glass, 12, screen)
-	var dial_c := body.position + Vector2(body.size.x * 0.72, body.size.y * 0.78)
-	ci.draw_circle(dial_c, 22, accent)
-	ci.draw_circle(dial_c, 8, body_color.darkened(0.3))
-	ci.draw_circle(body.position + Vector2(body.size.x * 0.28, body.size.y * 0.78), 12, accent.darkened(0.05))
+## A small framed thumbnail for menus. Draws the full-size art scaled down.
+static func draw_thumb(ci: CanvasItem, device: Dictionary, area: Rect2, powered: bool, t: float = 0.0) -> void:
+	var full := Vector2(500, 380)
+	var scale := minf(area.size.x / (full.x + 70.0), area.size.y / (full.y + 70.0))
+	var origin := area.position + (area.size - full * scale) * 0.5
+	ci.draw_set_transform(origin, 0.0, Vector2(scale, scale))
+	draw(ci, device, Rect2(Vector2.ZERO, full), false, powered, t)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-static func _headset(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color) -> void:
-	var mid := body.position + Vector2(body.size.x * 0.5, body.size.y * 0.42)
-	ci.draw_arc(mid, body.size.x * 0.28, PI, TAU, 24, body_color, 28.0, true)
-	var left := body.position + Vector2(body.size.x * 0.24, body.size.y * 0.62)
-	var right := body.position + Vector2(body.size.x * 0.76, body.size.y * 0.62)
-	ci.draw_circle(left, 48, body_color)
-	ci.draw_circle(right, 48, body_color)
-	ci.draw_circle(left, 28, accent)
-	ci.draw_circle(right, 28, screen.lightened(0.2))
-
-
-static func _capture(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color) -> void:
-	var brick := Rect2(body.position + Vector2(30, body.size.y * 0.32), Vector2(body.size.x - 60, body.size.y * 0.36))
-	_chunk(ci, brick, 16, body_color)
-	ci.draw_circle(brick.position + Vector2(42, brick.size.y * 0.5), 16, screen)
-	ci.draw_circle(brick.position + Vector2(brick.size.x - 42, brick.size.y * 0.5), 16, screen)
-	_chunk(ci, Rect2(brick.position + Vector2(brick.size.x * 0.38, 16), Vector2(70, 18)), 6, accent)
-
-
-static func _mic(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color) -> void:
-	var stand := Rect2(body.position + Vector2(body.size.x * 0.42, body.size.y * 0.48), Vector2(body.size.x * 0.16, body.size.y * 0.34))
-	_chunk(ci, stand, 8, body_color.darkened(0.15))
-	var foot := Rect2(body.position + Vector2(body.size.x * 0.28, body.size.y * 0.78), Vector2(body.size.x * 0.44, 24))
-	_chunk(ci, foot, 8, body_color.darkened(0.2))
-	var cap_c := body.position + Vector2(body.size.x * 0.5, body.size.y * 0.34)
-	ci.draw_circle(cap_c, 46, body_color)
-	ci.draw_circle(cap_c + Vector2(0, 8), 30, accent)
-	ci.draw_circle(cap_c + Vector2(0, 8), 12, screen)
-
-
-static func _stick(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color) -> void:
-	var base := Rect2(body.position + Vector2(50, body.size.y * 0.48), Vector2(body.size.x - 100, body.size.y * 0.38))
-	_chunk(ci, base, 20, body_color)
-	var top := body.position + Vector2(body.size.x * 0.42, body.size.y * 0.28)
-	ci.draw_line(base.position + Vector2(base.size.x * 0.38, 8), top, body_color.darkened(0.1), 18.0, true)
-	ci.draw_circle(top, 28, accent)
-	ci.draw_circle(base.position + Vector2(base.size.x * 0.72, base.size.y * 0.45), 16, screen.lightened(0.15))
-	ci.draw_circle(base.position + Vector2(base.size.x * 0.84, base.size.y * 0.62), 12, accent.darkened(0.08))
-
-
-static func _gamepad(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color) -> void:
-	_chunk(ci, body, 46, body_color)
-	ci.draw_circle(body.position + Vector2(body.size.x * 0.28, body.size.y * 0.48), 36, accent)
-	ci.draw_circle(body.position + Vector2(body.size.x * 0.72, body.size.y * 0.48), 28, screen.lightened(0.25))
-	var pill := Rect2(body.position + Vector2(body.size.x * 0.38, body.size.y * 0.22), Vector2(body.size.x * 0.24, 22))
-	_chunk(ci, pill, 10, accent.darkened(0.08))
-
-
-static func _face(ci: CanvasItem, body: Rect2, accent: Color) -> void:
-	var c := body.position + Vector2(body.size.x * 0.5, body.size.y * 0.42)
-	ci.draw_circle(c, 42, Color(accent.r, accent.g, accent.b, 0.35))
-	ci.draw_circle(c + Vector2(-16, -6), 5, accent)
-	ci.draw_circle(c + Vector2(16, -6), 5, accent)
-	ci.draw_arc(c + Vector2(0, 6), 16, 0.25, PI - 0.25, 12, accent, 3.0, true)
-
-
-static func _chunk(ci: CanvasItem, r: Rect2, cut: float, color: Color) -> void:
-	var c := minf(cut, minf(r.size.x, r.size.y) * 0.4)
-	if c < 1.0 or r.size.x < 2.0 or r.size.y < 2.0:
-		ci.draw_rect(r, color)
-		return
-	var x := r.position.x
-	var y := r.position.y
-	var w := r.size.x
-	var h := r.size.y
-	var pts := PackedVector2Array([
-		Vector2(x + c, y), Vector2(x + w - c, y),
-		Vector2(x + w, y + c), Vector2(x + w, y + h - c),
-		Vector2(x + w - c, y + h), Vector2(x + c, y + h),
-		Vector2(x, y + h - c), Vector2(x, y + c),
+static func _open_housing(ci: CanvasItem, body: Rect2, body_color: Color, t: float) -> void:
+	Paint.round_rect(ci, body, RADIUS, body_color.darkened(0.12), body_color.darkened(0.3))
+	Paint.round_outline(ci, body, RADIUS, body_color.darkened(0.48), 2.5)
+	var cavity := Rect2(body.position + Vector2(30, 52), body.size - Vector2(60, 80))
+	Paint.round_rect(ci, cavity.grow(4), 26, Color(0, 0, 0, 0.35))
+	Paint.round_rect(ci, cavity, 22, BOARD.lightened(0.05), BOARD.darkened(0.25))
+	# Copper traces and solder points on the board.
+	var trace := Color("c9a25b", 0.55)
+	for i in 7:
+		var y := cavity.position.y + 22 + i * (cavity.size.y - 40) / 6.0
+		var x0 := cavity.position.x + 16 + Paint.hash01(i * 7) * 60
+		var x1 := cavity.end.x - 16 - Paint.hash01(i * 13) * 60
+		var bend := cavity.position.x + cavity.size.x * (0.3 + 0.4 * Paint.hash01(i * 31))
+		ci.draw_polyline(PackedVector2Array([Vector2(x0, y), Vector2(bend, y), Vector2(bend + 14, y + 12), Vector2(x1, y + 12)]), trace, 2.0, true)
+		ci.draw_circle(Vector2(x0, y), 4, Color("e3c27a"))
+		ci.draw_circle(Vector2(x1, y + 12), 4, Color("e3c27a"))
+	# The lifted lid, tipped back on its hinge.
+	var lid_top := body.position.y - 44
+	var lid := PackedVector2Array([
+		Vector2(body.position.x + 70, lid_top), Vector2(body.end.x - 70, lid_top),
+		Vector2(body.end.x - 30, body.position.y + 14), Vector2(body.position.x + 30, body.position.y + 14),
 	])
-	ci.draw_colored_polygon(pts, color)
-	var rim := pts.duplicate()
-	rim.append(pts[0])
-	ci.draw_polyline(rim, color.darkened(0.28), 3.0, true)
+	var lid_cols := PackedColorArray([
+		body_color.lightened(0.2), body_color.lightened(0.2), body_color.darkened(0.05), body_color.darkened(0.05),
+	])
+	ci.draw_polygon(lid, lid_cols)
+	var rim := lid.duplicate()
+	rim.append(lid[0])
+	ci.draw_polyline(rim, body_color.darkened(0.45), 2.5, true)
+	ci.draw_line(Vector2(body.position.x + 110, lid_top + 12), Vector2(body.end.x - 110, lid_top + 12), Color(1, 1, 1, 0.22), 3.0)
 
 
-static func _ellipse(r: Rect2, steps: int) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	var c := r.get_center()
-	for i in steps:
-		var a := TAU * float(i) / float(steps)
-		pts.append(c + Vector2(cos(a) * r.size.x * 0.5, sin(a) * r.size.y * 0.5))
-	return pts
+static func _screw_bosses(ci: CanvasItem, body: Rect2, body_color: Color) -> void:
+	for corner in [Vector2(22, 22), Vector2(body.size.x - 22, 22), Vector2(22, body.size.y - 38), Vector2(body.size.x - 22, body.size.y - 38)]:
+		var c: Vector2 = body.position + corner
+		ci.draw_circle(c + Vector2(0, 2), 25, body_color.darkened(0.3))
+		ci.draw_circle(c, 24, body_color.darkened(0.12))
+
+
+static func _status_led(ci: CanvasItem, c: Vector2, powered: bool, t: float) -> void:
+	if powered:
+		Paint.glow(ci, c, 26, Color(0.55, 1.0, 0.6, 0.9))
+		ci.draw_circle(c, 7, Color("b8ffbf"))
+	else:
+		ci.draw_circle(c, 7, Color("4a2a24"))
+		ci.draw_circle(c - Vector2(2, 2), 2.5, Color(1, 1, 1, 0.2))
+
+
+static func _glass(ci: CanvasItem, r: Rect2, radius: float, screen: Color, accent: Color, powered: bool, t: float) -> void:
+	Paint.round_rect(ci, r.grow(8), radius + 6, Color(0.08, 0.06, 0.05, 0.9))
+	if powered:
+		Paint.round_rect(ci, r, radius, accent.lightened(0.35), accent.darkened(0.05))
+		var scan := fposmod(t * 60.0, r.size.y)
+		ci.draw_rect(Rect2(r.position.x + 6, r.position.y + scan, r.size.x - 12, 3), Color(1, 1, 1, 0.18))
+	else:
+		Paint.round_rect(ci, r, radius, screen.lightened(0.08), screen.darkened(0.35))
+	# Diagonal glare.
+	var glare := PackedVector2Array([
+		r.position + Vector2(r.size.x * 0.12, 6), r.position + Vector2(r.size.x * 0.42, 6),
+		r.position + Vector2(r.size.x * 0.22, r.size.y - 6), r.position + Vector2(r.size.x * 0.02, r.size.y - 6),
+	])
+	ci.draw_colored_polygon(glare, Color(1, 1, 1, 0.07 if not powered else 0.16))
+
+
+static func _happy_face(ci: CanvasItem, c: Vector2, size: float, color: Color, t: float) -> void:
+	var blink := fposmod(t, 3.2) > 3.05
+	var eye_h := 2.0 if blink else size * 0.16
+	ci.draw_rect(Rect2(c + Vector2(-size * 0.42, -size * 0.25 - eye_h * 0.5), Vector2(size * 0.14, eye_h)), color)
+	ci.draw_rect(Rect2(c + Vector2(size * 0.28, -size * 0.25 - eye_h * 0.5), Vector2(size * 0.14, eye_h)), color)
+	ci.draw_arc(c + Vector2(0, size * 0.02), size * 0.34, 0.35, PI - 0.35, 16, color, maxf(3.0, size * 0.08), true)
+
+
+static func _handheld(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var glass := Rect2(body.position + Vector2(78, 58), Vector2(body.size.x - 156, 168))
+	_glass(ci, glass, 14, screen, accent, powered, t)
+	if powered:
+		_happy_face(ci, glass.get_center(), 96, screen.darkened(0.2), t)
+	# D-pad.
+	var dp := body.position + Vector2(118, 290)
+	var arm := body_color.darkened(0.55)
+	ci.draw_rect(Rect2(dp - Vector2(36, 12), Vector2(72, 24)).grow(2), arm.darkened(0.2))
+	ci.draw_rect(Rect2(dp - Vector2(12, 36), Vector2(24, 72)).grow(2), arm.darkened(0.2))
+	ci.draw_rect(Rect2(dp - Vector2(36, 12), Vector2(72, 24)), arm)
+	ci.draw_rect(Rect2(dp - Vector2(12, 36), Vector2(24, 72)), arm)
+	ci.draw_circle(dp, 7, arm.lightened(0.12))
+	Paint.dome(ci, body.position + Vector2(352, 302), 22, accent)
+	Paint.dome(ci, body.position + Vector2(400, 268), 22, accent.darkened(0.15))
+	# Speaker slots.
+	for i in 4:
+		var x := body.position.x + 214 + i * 18
+		ci.draw_line(Vector2(x, body.position.y + 280), Vector2(x, body.position.y + 316), body_color.darkened(0.4), 5.0, true)
+
+
+static func _headset(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var mid := body.position + Vector2(body.size.x * 0.5, 214)
+	ci.draw_arc(mid, 168, PI * 1.08, PI * 1.92, 40, body_color.darkened(0.4), 34.0, true)
+	ci.draw_arc(mid, 168, PI * 1.08, PI * 1.92, 40, accent.darkened(0.1), 22.0, true)
+	ci.draw_arc(mid + Vector2(0, -3), 168, PI * 1.2, PI * 1.8, 30, Color(1, 1, 1, 0.25), 4.0, true)
+	for side in [-1.0, 1.0]:
+		var c := body.position + Vector2(body.size.x * 0.5 + side * 128, 218)
+		ci.draw_circle(c + Vector2(0, 6), 92, body_color.darkened(0.45))
+		ci.draw_circle(c, 92, accent.darkened(0.05))
+		ci.draw_circle(c, 70, body_color.darkened(0.15))
+		ci.draw_circle(c, 52, screen)
+		var ring := Color(accent.r, accent.g, accent.b, 0.9) if powered else screen.lightened(0.15)
+		ci.draw_arc(c, 40, 0, TAU, 40, ring, 5.0, true)
+		if powered:
+			Paint.glow(ci, c, 60, Color(accent.r, accent.g, accent.b, 0.55))
+			var bars := 5
+			for i in bars:
+				var h := 10.0 + 18.0 * absf(sin(t * 6.0 + i * 1.3 + side))
+				ci.draw_rect(Rect2(c + Vector2(-22 + i * 10, -h * 0.5), Vector2(6, h)), accent.lightened(0.3))
+		ci.draw_circle(c - Vector2(30, 34), 12, Color(1, 1, 1, 0.12))
+
+
+static func _capture(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var face := Rect2(body.position + Vector2(64, 70), Vector2(body.size.x - 128, 190))
+	Paint.round_rect(ci, face, 26, body_color.darkened(0.2), body_color.darkened(0.32))
+	# Glowing light strip across the front.
+	var strip := Rect2(face.position + Vector2(28, 30), Vector2(face.size.x - 56, 20))
+	if powered:
+		var pulse := 0.6 + 0.4 * sin(t * 3.0)
+		Paint.round_rect(ci, strip, 10, accent.lightened(0.3 * pulse), accent)
+		Paint.glow(ci, strip.get_center(), 120, Color(accent.r, accent.g, accent.b, 0.35))
+	else:
+		Paint.round_rect(ci, strip, 10, screen.lightened(0.1), screen)
+	# Ports.
+	for i in 3:
+		var port := Rect2(face.position + Vector2(40 + i * 104, 96), Vector2(76, 40))
+		Paint.round_rect(ci, port, 8, Color("1c1612"), Color("2c241e"))
+		ci.draw_rect(Rect2(port.position + Vector2(14, 14), Vector2(port.size.x - 28, 10)), Color("8e8780"))
+	# Vents.
+	for i in 9:
+		var x := face.position.x + 46 + i * 30
+		ci.draw_line(Vector2(x, face.end.y - 36), Vector2(x, face.end.y - 18), body_color.darkened(0.5), 6.0, true)
+	Paint.dome(ci, body.position + Vector2(body.size.x * 0.5, 306), 20, accent)
+
+
+static func _mic(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var c := body.position + Vector2(body.size.x * 0.5, 176)
+	ci.draw_circle(c + Vector2(0, 8), 118, body_color.darkened(0.45))
+	ci.draw_circle(c, 118, accent.darkened(0.08))
+	ci.draw_circle(c, 100, screen)
+	# Mesh grille.
+	for row in range(-5, 6):
+		for col in range(-5, 6):
+			var p := c + Vector2(col * 17 + (8 if row % 2 != 0 else 0), row * 17)
+			if p.distance_to(c) < 90:
+				ci.draw_circle(p, 4.2, screen.lightened(0.28))
+	if powered:
+		var level := 0.5 + 0.5 * sin(t * 5.0)
+		ci.draw_arc(c, 108, -PI * 0.5, -PI * 0.5 + TAU * (0.35 + 0.5 * level), 48, Color("b8ffbf"), 7.0, true)
+	ci.draw_circle(c - Vector2(40, 46), 18, Color(1, 1, 1, 0.1))
+	Paint.dome(ci, body.position + Vector2(108, 306), 24, accent)
+	Paint.dome(ci, body.position + Vector2(body.size.x - 108, 306), 24, Color("d9534f") if not powered else Color("6ccf7a"))
+
+
+static func _stick(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var plate := Rect2(body.position + Vector2(52, 66), Vector2(body.size.x - 104, 250))
+	Paint.round_rect(ci, plate, 30, screen.lightened(0.12), screen)
+	ci.draw_line(plate.position + Vector2(30, 14), Vector2(plate.end.x - 30, plate.position.y + 14), Color(1, 1, 1, 0.08), 4.0)
+	# Lever.
+	var base := plate.position + Vector2(118, 150)
+	var sway := sin(t * 2.0) * 6.0 if powered else 0.0
+	var ball := base + Vector2(sway, -98)
+	ci.draw_circle(base + Vector2(0, 6), 40, Color(0, 0, 0, 0.35))
+	ci.draw_circle(base, 36, body_color.darkened(0.35))
+	ci.draw_line(base, ball, Color("cfc8be"), 14.0, true)
+	ci.draw_line(base + Vector2(-3, 0), ball + Vector2(-3, 0), Color(1, 1, 1, 0.35), 3.0, true)
+	Paint.dome(ci, ball, 40, accent)
+	# Six buttons in two arched rows.
+	for row in 2:
+		for col in 3:
+			var p := plate.position + Vector2(232 + col * 58, 90 + row * 66 - col * 10)
+			var col_color := accent if (row + col) % 2 == 0 else body_color.lightened(0.15)
+			if powered and int(t * 4.0) % 6 == row * 3 + col:
+				Paint.glow(ci, p, 40, Color(1, 0.95, 0.7, 0.8))
+			Paint.dome(ci, p, 22, col_color)
+
+
+static func _gamepad(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var dp := body.position + Vector2(120, 150)
+	var arm := screen.lightened(0.05)
+	ci.draw_circle(dp, 58, body_color.darkened(0.16))
+	ci.draw_rect(Rect2(dp - Vector2(40, 13), Vector2(80, 26)), arm)
+	ci.draw_rect(Rect2(dp - Vector2(13, 40), Vector2(26, 80)), arm)
+	var fb := body.position + Vector2(body.size.x - 120, 150)
+	ci.draw_circle(fb, 66, body_color.darkened(0.16))
+	var colors := [accent, Color("9cc5a1"), Color("e6a39a"), Color("a9b8e0")]
+	var offs := [Vector2(0, -34), Vector2(34, 0), Vector2(0, 34), Vector2(-34, 0)]
+	for i in 4:
+		var p: Vector2 = fb + offs[i]
+		if powered and int(t * 3.0) % 4 == i:
+			Paint.glow(ci, p, 34, Color(1, 0.95, 0.75, 0.8))
+		Paint.dome(ci, p, 17, colors[i])
+	for side in [-1.0, 1.0]:
+		var s := body.position + Vector2(body.size.x * 0.5 + side * 70, 262)
+		ci.draw_circle(s, 34, Color(0, 0, 0, 0.3))
+		Paint.dome(ci, s, 28, screen.lightened(0.2))
+	var light := Rect2(body.position + Vector2(body.size.x * 0.5 - 40, 74), Vector2(80, 18))
+	if powered:
+		Paint.round_rect(ci, light, 9, accent.lightened(0.4), accent)
+		Paint.glow(ci, light.get_center(), 60, Color(accent.r, accent.g, accent.b, 0.5))
+	else:
+		Paint.round_rect(ci, light, 9, screen.lightened(0.1), screen)
+
+
+## Handles that peek out from under the housing.
+static func _grips(ci: CanvasItem, body: Rect2, body_color: Color) -> void:
+	for side in [-1.0, 1.0]:
+		var g := body.position + Vector2(body.size.x * 0.5 + side * 160, body.size.y - 10)
+		ci.draw_circle(g + Vector2(0, 14), 64, body_color.darkened(0.5))
+		ci.draw_circle(g, 64, body_color.darkened(0.2))
+
+
+## Kept for older callers: an eight-sided chunky panel.
+static func _chunk(ci: CanvasItem, r: Rect2, cut: float, color: Color) -> void:
+	Paint.round_rect(ci, r, cut, color.lightened(0.06), color.darkened(0.06))
+	Paint.round_outline(ci, r, cut, color.darkened(0.28), 2.0)
 
 
 static func _color(palette: Dictionary, key: String, fallback: String) -> Color:
