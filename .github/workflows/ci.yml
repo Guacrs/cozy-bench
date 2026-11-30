@@ -98,3 +98,62 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-snapshot-save -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics
           script: bash ci/emulator_smoke.sh build/cozy-bench-debug.apk
+
+  export-arm64-release:
+    name: Export arm64 release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Godot home
+        run: bash ci/setup_godot_home.sh
+      - name: Install compiler tools
+        run: apt-get update && apt-get install -y --no-install-recommends scons build-essential pkg-config git ca-certificates unzip python3
+      - name: Restore slim engine template
+        id: slim-template
+        uses: actions/cache@v4
+        with:
+          path: build/slim-android-source.zip
+          key: cozy-slim-template-4.7.2-${{ hashFiles('ci/slim_scons_flags.txt', 'ci/build_slim_template.sh') }}
+      - name: Build slim engine template
+        if: steps.slim-template.outputs.cache-hit != 'true'
+        run: bash ci/build_slim_template.sh
+      - name: Install slim Android template
+        run: bash ci/install_android_template.sh "$PWD/build/slim-android-source.zip"
+      - name: Create test keystore
+        run: |
+          mkdir -p build
+          keytool -genkeypair -alias cozybenchtest -keyalg RSA -keysize 2048 -validity 10000 \
+            -keystore "$PWD/build/test-release.keystore" -storepass cozy-bench-test -keypass cozy-bench-test \
+            -dname "CN=Cozy Bench Test, OU=CI, O=Guacrs, L=NA, ST=NA, C=US"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$PWD/build/test-release.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=cozybenchtest" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=cozy-bench-test" >> "$GITHUB_ENV"
+      - name: Export arm64 release APK
+        run: |
+          mkdir -p build
+          godot --headless --verbose --path . --export-release "Android Slim" "$PWD/build/cozy-bench-arm64-release.apk"
+      - name: Check package, ABI, and size
+        run: |
+          AAPT="$(find /usr/lib/android-sdk/build-tools -type f -name aapt | sort | tail -1)"
+          "$AAPT" dump badging build/cozy-bench-arm64-release.apk | tee build/slim-badging.txt
+          grep -q "package: name='com.guacrs.cozybench'" build/slim-badging.txt
+          grep -q "application-label:'Cozy Bench'" build/slim-badging.txt
+          grep -q "native-code: 'arm64-v8a'" build/slim-badging.txt
+          if grep -q "x86" build/slim-badging.txt; then
+            echo "Slim APK contains an x86 ABI"
+            exit 1
+          fi
+          grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/slim-badging.txt
+          BYTES="$(stat -c%s build/cozy-bench-arm64-release.apk)"
+          echo "SLIM_APK_BYTES=${BYTES}"
+          echo "SLIM_APK_MIB=$(python3 -c "print(round(${BYTES}/1024/1024, 2))")"
+      - name: Upload slim APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cozy-bench-arm64-release-apk
+          path: build/cozy-bench-arm64-release.apk
+          if-no-files-found: error

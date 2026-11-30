@@ -50,7 +50,9 @@ godot --headless --path . --export-debug "Android" build/cozy-bench-debug.apk
 
 The standard Android debug password is not a release secret. Do not commit a keystore.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`: Godot 4.7.2 via `barichello/godot-ci:4.7.2`, the headless tests, a debug APK uploaded as **`cozy-bench-debug-apk`**, then an Android emulator install that looks for `COZY_BENCH_READY devices=6` and fails on `FATAL EXCEPTION`.
+The phone build is the **Android Slim** preset: release export, arm64-v8a only, native libraries stored compressed, and a CI-built Godot template (`ci/slim_scons_flags.txt`) with 3D, Vulkan, advanced GUI, and unused modules left out. CI signs it with a throwaway test keystore that is generated in the job and not committed. The artifact name is **`cozy-bench-arm64-release-apk`**. That file is the one to sideload on a Galaxy S23 Ultra. The debug APK stays fat on purpose so the x86_64 emulator can install it.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`: Godot 4.7.2 via `barichello/godot-ci:4.7.2`, the headless tests, a debug APK uploaded as **`cozy-bench-debug-apk`**, the slim arm64 release APK, then an Android emulator install of the debug APK that looks for `COZY_BENCH_READY devices=6` and fails on `FATAL EXCEPTION`.
 
 ## How to add a device
 

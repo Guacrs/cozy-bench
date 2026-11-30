@@ -3,12 +3,15 @@
 # Gradle export refuses to run until that template is installed. It is not committed.
 set -euo pipefail
 
-ZIP="${HOME}/.local/share/godot/export_templates/4.7.2.stable/android_source.zip"
-if [[ ! -f "$ZIP" ]]; then
-  ZIP="/root/.local/share/godot/export_templates/4.7.2.stable/android_source.zip"
+ZIP="${1:-}"
+if [[ -z "$ZIP" ]]; then
+  ZIP="${HOME}/.local/share/godot/export_templates/4.7.2.stable/android_source.zip"
+  if [[ ! -f "$ZIP" ]]; then
+    ZIP="/root/.local/share/godot/export_templates/4.7.2.stable/android_source.zip"
+  fi
 fi
 if [[ ! -f "$ZIP" ]]; then
-  echo "android_source.zip was not found in the Godot export templates"
+  echo "android_source.zip was not found: ${1:-official export templates}"
   exit 1
 fi
 
