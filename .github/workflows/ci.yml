@@ -84,6 +84,10 @@ jobs:
           df -h /
       - name: Launch on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Hosted runners have no nested KVM. Current emulator builds refuse
+          # -accel off unless this is set. Software CPU is slow but boots.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 30
           arch: x86_64
