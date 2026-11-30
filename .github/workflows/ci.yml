@@ -74,13 +74,22 @@ jobs:
         with:
           name: cozy-bench-debug-apk
           path: build
+      - name: Free disk space
+        run: |
+          # Hosted runners have no KVM and a small leftover disk. The default
+          # google_apis userdata image asks for ~7 GB and the emulator exits
+          # before adb ever sees it. Drop unused preinstalled toolchains only.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /usr/local/.ghcup /usr/share/swift || true
+          sudo apt-get clean
+          df -h /
       - name: Launch on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 30
           arch: x86_64
-          target: google_apis
-          ram-size: 2048
+          target: aosp_atd
+          disk-size: 2048M
+          ram-size: 2048M
           cores: 2
           disable-animations: true
           emulator-options: -no-window -no-snapshot-save -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics
