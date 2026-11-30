@@ -1,0 +1,15 @@
+{
+  "id": "hearth_mic",
+  "order": 4,
+  "name": "Hearth Mic",
+  "kind": "mic",
+  "flavor": "A desk microphone that kept late-night squads warm and close.",
+  "palette": {"body": "c47b5a", "accent": "f6e7c1", "screen": "3a2a28", "ink": "2c211c"},
+  "screws": ["s0", "s1", "s2", "s3"],
+  "grime": ["g0", "g1", "g2"],
+  "parts": [
+    {"id": "capsule", "name": "Capsule", "slot": "slot_a"},
+    {"id": "desk_clip", "name": "Desk Clip", "slot": "slot_b"}
+  ],
+  "sticker": {"id": "hearth_dot", "name": "Hearth Dot", "slot": "slot_sticker"}
+}

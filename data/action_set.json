@@ -1,0 +1,13 @@
+{
+  "id": "shared_bench",
+  "steps": [
+    "unscrew",
+    "open_shell",
+    "clean",
+    "swap_parts",
+    "place_sticker",
+    "close_shell",
+    "rescrew",
+    "power_on"
+  ]
+}

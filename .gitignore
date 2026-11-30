@@ -1,0 +1,17 @@
+# Godot import cache and local editor state
+.godot/
+
+# Android Gradle export output and debug secrets
+/android/
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+
+# CI and local build output
+/build/
+
+# OS noise
+.DS_Store
+*.tmp

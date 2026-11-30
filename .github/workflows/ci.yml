@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Headless tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Godot home
+        run: bash ci/setup_godot_home.sh
+      - name: Run tests
+        run: godot --headless --path . -s res://tests/run_tests.gd
+
+  export-apk:
+    name: Export Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Godot home
+        run: bash ci/setup_godot_home.sh
+      - name: Install Android build template
+        run: bash ci/install_android_template.sh
+      - name: Create debug keystore
+        run: |
+          mkdir -p build
+          keytool -genkeypair -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -keystore "$PWD/build/debug.keystore" -storepass android -keypass android \
+            -dname "CN=Cozy Bench Debug, OU=CI, O=Guacrs, L=NA, ST=NA, C=US"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/build/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Export debug APK
+        run: |
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android" "$PWD/build/cozy-bench-debug.apk"
+      - name: Check package id and minSdk
+        run: |
+          AAPT="$(find /usr/lib/android-sdk/build-tools -type f -name aapt | sort | tail -1)"
+          "$AAPT" dump badging build/cozy-bench-debug.apk | tee build/badging.txt
+          grep -q "package: name='com.guacrs.cozybench'" build/badging.txt
+          grep -q "launchable-activity" build/badging.txt
+          grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/badging.txt
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cozy-bench-debug-apk
+          path: build/cozy-bench-debug.apk
+          if-no-files-found: error
+
+  emulator-launch:
+    name: Emulator launch smoke
+    needs: export-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: cozy-bench-debug-apk
+          path: build
+      - name: Launch on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          ram-size: 2048
+          cores: 2
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot-save -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics
+          script: bash ci/emulator_smoke.sh build/cozy-bench-debug.apk

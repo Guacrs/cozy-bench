@@ -1,0 +1,15 @@
+{
+  "id": "lumen_pocket",
+  "order": 1,
+  "name": "Lumen Pocket",
+  "kind": "handheld",
+  "flavor": "A palm-sized story machine whose backlight flickers like a tired firefly.",
+  "palette": {"body": "e07a5f", "accent": "f2cc8f", "screen": "2f3d4c", "ink": "3a2e26"},
+  "screws": ["s0", "s1", "s2", "s3"],
+  "grime": ["g0", "g1", "g2"],
+  "parts": [
+    {"id": "glow_cell", "name": "Glow Cell", "slot": "slot_a"},
+    {"id": "flex_ribbon", "name": "Flex Ribbon", "slot": "slot_b"}
+  ],
+  "sticker": {"id": "firefly_badge", "name": "Firefly Badge", "slot": "slot_sticker"}
+}

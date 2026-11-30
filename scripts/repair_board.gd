@@ -1,0 +1,197 @@
+extends RefCounted
+
+## Turns a device plus the shared layout into the hit targets for one step.
+## The repair screen and the headless tests both go through this.
+
+const Reach = preload("res://scripts/reach.gd")
+const PART_SLOTS := ["slot_a", "slot_b"]
+const STICKER_SLOT := "slot_sticker"
+const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
+
+
+static func targets_for(device: Dictionary, layout: Dictionary, session) -> Array:
+	var step := str(session.current_step())
+	var out: Array = []
+	if step == "unscrew":
+		for id in device.get("screws", []):
+			var screw_id := str(id)
+			if not session.screws_out.get(screw_id, false):
+				out.append(_target("screw_%s" % screw_id, layout["screws"][screw_id]))
+	elif step == "open_shell" or step == "close_shell":
+		out.append(_target("shell", layout["shell"]))
+	elif step == "clean":
+		for id in device.get("grime", []):
+			var grime_id := str(id)
+			if not session.grime_done.get(grime_id, false):
+				out.append(_target("grime_%s" % grime_id, layout["grime"][grime_id]))
+	elif step == "swap_parts":
+		var index := 0
+		for part in device.get("parts", []):
+			var part_id := str(part.get("id", ""))
+			if not session.broken_out.get(part_id, false):
+				out.append(_target("broken_%s" % part_id, layout["slots"][str(part.get("slot", ""))]))
+			elif not session.installed.get(part_id, false):
+				var tray_key := "part0" if index == 0 else "part1"
+				out.append(_target("good_%s" % part_id, layout["tray"][tray_key]))
+			index += 1
+	elif step == "place_sticker" and session.has_sticker() and not session.sticker_on:
+		out.append(_target("sticker", layout["tray"]["sticker"]))
+	elif step == "rescrew":
+		for id in device.get("screws", []):
+			var screw_id := str(id)
+			if not session.screws_in.get(screw_id, false):
+				out.append(_target("screw_%s" % screw_id, layout["screw_dish"][screw_id]))
+	elif step == "power_on":
+		out.append(_target("power", layout["power"]))
+	return out
+
+
+static func apply(session, target_id: String) -> bool:
+	if target_id.begins_with("screw_"):
+		var screw_id := target_id.trim_prefix("screw_")
+		if session.current_step() == "unscrew":
+			return session.unscrew(screw_id)
+		return session.rescrew(screw_id)
+	if target_id == "shell":
+		if session.current_step() == "open_shell":
+			return session.open_shell()
+		return session.close_shell()
+	if target_id.begins_with("grime_"):
+		return session.clean(target_id.trim_prefix("grime_"))
+	if target_id.begins_with("broken_"):
+		return session.remove_broken(target_id.trim_prefix("broken_"))
+	if target_id.begins_with("good_"):
+		var part_id := target_id.trim_prefix("good_")
+		return session.place_good(part_id, session.part_slot(part_id))
+	if target_id == "sticker":
+		return session.place_sticker(session.sticker_slot())
+	if target_id == "power":
+		return session.power_on()
+	return false
+
+
+static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArray:
+	var errors := PackedStringArray()
+	var playfield := Reach.rect(layout["playfield"])
+	var min_side := float(layout["min_hit"])
+	var clear_top := float(layout["ui_clear_top"])
+	var id := str(device.get("id", ""))
+	if id.is_empty() or str(device.get("name", "")).is_empty():
+		errors.append("device needs an id and a name")
+	if str(device.get("flavor", "")).is_empty():
+		errors.append("%s needs flavor text" % id)
+	if not KINDS.has(str(device.get("kind", ""))):
+		errors.append("%s kind is not drawable" % id)
+	if device.has("steps"):
+		errors.append("%s must use the shared action set, not its own steps" % id)
+
+	var screws: Array = device.get("screws", [])
+	var grime: Array = device.get("grime", [])
+	var parts: Array = device.get("parts", [])
+	if screws.is_empty():
+		errors.append("%s unscrew step has no screws" % id)
+	if grime.is_empty():
+		errors.append("%s clean step has no grime" % id)
+	if parts.is_empty() or parts.size() > 2:
+		errors.append("%s swap step needs 1 or 2 parts" % id)
+
+	var screw_rects: Array = []
+	for screw_id in screws:
+		var key := str(screw_id)
+		if not layout["screws"].has(key) or not layout["screw_dish"].has(key):
+			errors.append("%s screw %s is missing a bench hit area" % [id, key])
+			continue
+		screw_rects.append(Reach.rect(layout["screws"][key]))
+		_check_rect(errors, Reach.rect(layout["screws"][key]), playfield, min_side, clear_top, "%s screw %s" % [id, key])
+		_check_rect(errors, Reach.rect(layout["screw_dish"][key]), playfield, min_side, clear_top, "%s dish %s" % [id, key])
+	_check_separated(errors, screw_rects, "%s screws" % id)
+
+	var dish_rects: Array = []
+	for screw_id in screws:
+		var key := str(screw_id)
+		if layout["screw_dish"].has(key):
+			dish_rects.append(Reach.rect(layout["screw_dish"][key]))
+	_check_separated(errors, dish_rects, "%s screw dish" % id)
+
+	var grime_rects: Array = []
+	for grime_id in grime:
+		var key := str(grime_id)
+		if not layout["grime"].has(key):
+			errors.append("%s grime %s has no hit area" % [id, key])
+			continue
+		var grime_rect := Reach.rect(layout["grime"][key])
+		grime_rects.append(grime_rect)
+		_check_rect(errors, grime_rect, playfield, min_side, clear_top, "%s grime %s" % [id, key])
+	_check_separated(errors, grime_rects, "%s grime" % id)
+
+	_check_rect(errors, Reach.rect(layout["shell"]), playfield, min_side, clear_top, "%s shell" % id)
+	_check_rect(errors, Reach.rect(layout["power"]), playfield, min_side, clear_top, "%s power" % id)
+	_check_rect(errors, Reach.rect(layout["tray"]["discard"]), playfield, min_side, clear_top, "%s discard bin" % id)
+
+	var seen := {}
+	var slot_rects: Array = []
+	var tray_rects: Array = [Reach.rect(layout["tray"]["discard"])]
+	var index := 0
+	for part in parts:
+		var part_id := str(part.get("id", ""))
+		var slot_name := str(part.get("slot", ""))
+		if part_id.is_empty() or str(part.get("name", "")).is_empty():
+			errors.append("%s has a part with no id or name" % id)
+		if seen.has(part_id):
+			errors.append("%s part %s is duplicated" % [id, part_id])
+		seen[part_id] = true
+		if not PART_SLOTS.has(slot_name) or not layout["slots"].has(slot_name):
+			errors.append("%s part %s slot is not a bench slot" % [id, part_id])
+		else:
+			var slot_rect := Reach.rect(layout["slots"][slot_name])
+			slot_rects.append(slot_rect)
+			_check_rect(errors, slot_rect, playfield, min_side, clear_top, "%s slot %s" % [id, slot_name])
+		var tray_key := "part0" if index == 0 else "part1"
+		if not layout["tray"].has(tray_key):
+			errors.append("%s is missing tray cell %s" % [id, tray_key])
+		else:
+			var tray_rect := Reach.rect(layout["tray"][tray_key])
+			tray_rects.append(tray_rect)
+			_check_rect(errors, tray_rect, playfield, min_side, clear_top, "%s tray %s" % [id, part_id])
+		index += 1
+	_check_separated(errors, slot_rects, "%s part slots" % id)
+
+	var sticker = device.get("sticker", null)
+	if sticker != null:
+		if not (sticker is Dictionary):
+			errors.append("%s sticker is not an object" % id)
+		else:
+			var sticker_slot := str(sticker.get("slot", ""))
+			if str(sticker.get("id", "")).is_empty() or str(sticker.get("name", "")).is_empty():
+				errors.append("%s sticker needs an id and a name" % id)
+			if sticker_slot != STICKER_SLOT:
+				errors.append("%s sticker must use only %s" % [id, STICKER_SLOT])
+			elif layout["slots"].has(sticker_slot):
+				var sticker_rect: Rect2 = Reach.rect(layout["slots"][sticker_slot])
+				_check_rect(errors, sticker_rect, playfield, min_side, clear_top, "%s sticker slot" % id)
+			var tray_rect: Rect2 = Reach.rect(layout["tray"]["sticker"])
+			tray_rects.append(tray_rect)
+			_check_rect(errors, tray_rect, playfield, min_side, clear_top, "%s sticker tray" % id)
+	_check_separated(errors, tray_rects, "%s tray" % id)
+	return errors
+
+
+static func _target(id: String, raw: Dictionary) -> Dictionary:
+	return {"id": id, "rect": Reach.rect(raw)}
+
+
+static func _check_rect(errors: PackedStringArray, r: Rect2, playfield: Rect2, min_side: float, clear_top: float, label: String) -> void:
+	if not Reach.inside(r, playfield):
+		errors.append("%s sits outside the playfield" % label)
+	if not Reach.big_enough(r, min_side):
+		errors.append("%s hit area is smaller than %d px" % [label, int(min_side)])
+	if r.position.y < clear_top:
+		errors.append("%s is tucked under the top bar" % label)
+
+
+static func _check_separated(errors: PackedStringArray, rects: Array, label: String) -> void:
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			if Reach.overlap_area(rects[i], rects[j]) > 1.0:
+				errors.append("%s hit areas overlap, so one can hide another" % label)
+				return

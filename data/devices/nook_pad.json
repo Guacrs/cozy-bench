@@ -1,0 +1,14 @@
+{
+  "id": "nook_pad",
+  "order": 6,
+  "name": "Nook Pad",
+  "kind": "gamepad",
+  "flavor": "A rounded pad whose face buttons remember every couch co-op night.",
+  "palette": {"body": "c9869a", "accent": "f3e1c7", "screen": "3e2c38", "ink": "32242c"},
+  "screws": ["s0", "s1", "s2", "s3"],
+  "grime": ["g0", "g1", "g2"],
+  "parts": [
+    {"id": "face_cluster", "name": "Face Cluster", "slot": "slot_a"}
+  ],
+  "sticker": {"id": "nook_seal", "name": "Nook Seal", "slot": "slot_sticker"}
+}

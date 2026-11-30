@@ -1,0 +1,39 @@
+; Engine configuration file.
+; Godot 4.7.2, Compatibility renderer, landscape bench.
+
+config_version=5
+
+[application]
+
+config/name="Cozy Bench"
+config/description="A cozy bench for repairing made-up gaming gadgets."
+config/version="1.0.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+Billing="*res://scripts/placeholder_billing.gd"
+Catalog="*res://scripts/catalog.gd"
+Progress="*res://scripts/progress_store.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/handheld/orientation=4
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.227, 0.176, 0.133, 1)
