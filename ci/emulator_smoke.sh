@@ -15,13 +15,10 @@ if [[ -z "$AAPT" ]]; then
 fi
 
 PKG="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
-# Godot 4.7 exposes the launcher as an activity-alias, which dump badging
-# does not report as launchable-activity. The alias is still what am start needs.
-if ! "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "GodotAppLauncher"; then
-  echo "Godot launcher alias was not found in the manifest"
-  exit 1
-fi
-ACT="${PKG}.GodotAppLauncher"
+# Godot 4.7 keeps the launcher in com.godot.game even when the application
+# id is com.guacrs.cozybench. dump badging omits the activity-alias, and
+# dump xmltree on newer aapt does not print the alias name as plain text.
+ACT="com.godot.game.GodotAppLauncher"
 echo "package=$PKG"
 echo "activity=$ACT"
 if [[ "$PKG" != "com.guacrs.cozybench" ]]; then
@@ -33,7 +30,7 @@ adb install -r -t "$APK"
 adb logcat -c
 adb shell am start -W -n "$PKG/$ACT"
 # Godot's first frame on a software GPU is slower than a phone.
-sleep 20
+sleep 45
 LOG="${RUNNER_TEMP:-/tmp}/cozy-bench-logcat.txt"
 adb logcat -d > "$LOG"
 if grep -q "FATAL EXCEPTION" "$LOG"; then
