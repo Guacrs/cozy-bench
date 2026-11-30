@@ -6,6 +6,7 @@ var path := DEFAULT_PATH
 var completed := {}
 var muted := false
 var shake := true
+var intro_seen := false
 
 
 func _ready() -> void:
@@ -16,6 +17,7 @@ func load_data() -> void:
 	completed = {}
 	muted = false
 	shake = true
+	intro_seen = false
 	if not FileAccess.file_exists(path):
 		return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -25,6 +27,7 @@ func load_data() -> void:
 		completed[str(id)] = true
 	muted = bool(data.get("muted", false))
 	shake = bool(data.get("shake", true))
+	intro_seen = bool(data.get("intro_seen", false))
 
 
 func save_data() -> void:
@@ -36,6 +39,7 @@ func save_data() -> void:
 		"completed": completed.keys(),
 		"muted": muted,
 		"shake": shake,
+		"intro_seen": intro_seen,
 	}
 	file.store_string(JSON.stringify(payload))
 
