@@ -15,15 +15,17 @@ if [[ -z "$AAPT" ]]; then
 fi
 
 PKG="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
-ACT="$("$AAPT" dump badging "$APK" | sed -n "s/.*launchable-activity: name='\([^']*\)'.*/\1/p" | head -1)"
+# Godot 4.7 exposes the launcher as an activity-alias, which dump badging
+# does not report as launchable-activity. The alias is still what am start needs.
+if ! "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "GodotAppLauncher"; then
+  echo "Godot launcher alias was not found in the manifest"
+  exit 1
+fi
+ACT="${PKG}.GodotAppLauncher"
 echo "package=$PKG"
 echo "activity=$ACT"
 if [[ "$PKG" != "com.guacrs.cozybench" ]]; then
   echo "Unexpected package id"
-  exit 1
-fi
-if [[ -z "$ACT" ]]; then
-  echo "No launchable activity"
   exit 1
 fi
 

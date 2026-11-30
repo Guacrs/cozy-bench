@@ -51,7 +51,8 @@ jobs:
           AAPT="$(find /usr/lib/android-sdk/build-tools -type f -name aapt | sort | tail -1)"
           "$AAPT" dump badging build/cozy-bench-debug.apk | tee build/badging.txt
           grep -q "package: name='com.guacrs.cozybench'" build/badging.txt
-          grep -q "launchable-activity" build/badging.txt
+          grep -q "application-label:'Cozy Bench'" build/badging.txt
+          grep -q "native-code: 'arm64-v8a' 'x86_64'" build/badging.txt
           grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/badging.txt
       - name: Upload APK
         uses: actions/upload-artifact@v4
