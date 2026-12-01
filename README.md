@@ -72,7 +72,7 @@ keytool -genkeypair -alias cozybench -keyalg RSA -keysize 2048 -validity 10000 \
 base64 -w0 cozybench.keystore   # paste this into ANDROID_KEYSTORE_BASE64
 ```
 
-Keep the keystore and password somewhere safe, and never commit them. Without the secrets, CI falls back to a throwaway key and shows a warning; that APK works, but you have to uninstall the old one (losing saved progress) before installing it.
+Keep the keystore and password somewhere safe, and never commit them. Without the secrets, CI falls back to a throwaway key and shows a warning; that APK works, but you have to uninstall the old one (losing saved progress) before installing it. The debug APK is signed with that same key, so it can update the slim build and the other way around.
 
 The Android **Back** button steps back one screen: it closes the how-to card, then leaves the bench, then returns to the title screen. Back on the title screen quits.
 

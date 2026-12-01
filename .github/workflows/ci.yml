@@ -22,6 +22,7 @@ jobs:
 
   export-apk:
     name: Export Android APK
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -33,15 +34,23 @@ jobs:
         run: bash ci/setup_godot_home.sh
       - name: Install Android build template
         run: bash ci/install_android_template.sh
-      - name: Create debug keystore
+      - name: Stamp version code
+        run: bash ci/set_version_code.sh "${{ github.run_number }}"
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+        run: bash ci/release_keystore.sh
+      - name: Sign the debug APK with that same key
         run: |
-          mkdir -p build
-          keytool -genkeypair -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-            -keystore "$PWD/build/debug.keystore" -storepass android -keypass android \
-            -dname "CN=Cozy Bench Debug, OU=CI, O=Guacrs, L=NA, ST=NA, C=US"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/build/debug.keystore" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          # Godot's debug export reads the debug keystore variables. Point them
+          # at the release key so this APK can update the arm64 release build.
+          {
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=$GODOT_ANDROID_KEYSTORE_RELEASE_USER"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
+          } >> "$GITHUB_ENV"
       - name: Export debug APK
         run: |
           mkdir -p build
@@ -54,6 +63,7 @@ jobs:
           grep -q "application-label:'Cozy Bench'" build/badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" build/badging.txt
           grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/badging.txt
+          grep -q "versionCode:'${{ github.run_number }}'" build/badging.txt
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -101,6 +111,7 @@ jobs:
 
   export-arm64-release:
     name: Export arm64 release APK
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     container:
@@ -123,15 +134,14 @@ jobs:
         run: bash ci/build_slim_template.sh
       - name: Install slim Android template
         run: bash ci/install_android_template.sh "$PWD/build/slim-android-source.zip"
-      - name: Create test keystore
-        run: |
-          mkdir -p build
-          keytool -genkeypair -alias cozybenchtest -keyalg RSA -keysize 2048 -validity 10000 \
-            -keystore "$PWD/build/test-release.keystore" -storepass cozy-bench-test -keypass cozy-bench-test \
-            -dname "CN=Cozy Bench Test, OU=CI, O=Guacrs, L=NA, ST=NA, C=US"
-          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$PWD/build/test-release.keystore" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=cozybenchtest" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=cozy-bench-test" >> "$GITHUB_ENV"
+      - name: Stamp version code
+        run: bash ci/set_version_code.sh "${{ github.run_number }}"
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+        run: bash ci/release_keystore.sh
       - name: Export arm64 release APK
         run: |
           mkdir -p build
@@ -148,6 +158,7 @@ jobs:
             exit 1
           fi
           grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/slim-badging.txt
+          grep -q "versionCode:'${{ github.run_number }}'" build/slim-badging.txt
           BYTES="$(stat -c%s build/cozy-bench-arm64-release.apk)"
           echo "SLIM_APK_BYTES=${BYTES}"
           echo "SLIM_APK_MIB=$(python3 -c "print(round(${BYTES}/1024/1024, 2))")"
