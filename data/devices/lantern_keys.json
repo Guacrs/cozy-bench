@@ -1,0 +1,71 @@
+{
+  "id": "lantern_keys",
+  "order": 11,
+  "day": 5,
+  "name": "Lantern Keys",
+  "kind": "keypad",
+  "flavor": "A glowing keypad where every key lights up a different color.",
+  "palette": {
+    "body": "7a5a8a",
+    "accent": "f6c98a",
+    "screen": "2c2438",
+    "ink": "221a2c"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6",
+    "s7"
+  ],
+  "grime": [
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "glow_matrix",
+      "name": "Glow Matrix",
+      "slot": "slot_b",
+      "keyed": true
+    }
+  ],
+  "sticker": {
+    "id": "lantern_mark",
+    "name": "Lantern Mark",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "screw_heads": {
+    "s4": "torx",
+    "s5": "torx"
+  },
+  "healthy": {
+    "id": "key_switches",
+    "name": "Key Switches",
+    "slot": "slot_a"
+  },
+  "face": {
+    "id": "key_plate",
+    "name": "Key Plate",
+    "style": "buttons"
+  },
+  "ribbons": [
+    "r0"
+  ],
+  "owner": {
+    "name": "Ines",
+    "color": "c9869a",
+    "note": "Hi there! I use this keypad for my evening lantern-making game.\nEach key glows a different color.",
+    "problem": "Some keys cracked and the glow went patchy.",
+    "thanks": "Every key glows like a little lantern again. Thank you!",
+    "scene": {
+      "place": "porch",
+      "time": "night",
+      "fx": "stars"
+    }
+  }
+}

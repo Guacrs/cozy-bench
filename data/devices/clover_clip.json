@@ -1,0 +1,65 @@
+{
+  "id": "clover_clip",
+  "order": 8,
+  "day": 4,
+  "name": "Clover Clip",
+  "kind": "handheld",
+  "flavor": "A clip-on pocket screen for tiny lunch-break puzzles.",
+  "palette": {
+    "body": "6e8b74",
+    "accent": "f8d77c",
+    "screen": "26332c",
+    "ink": "1f2a24"
+  },
+  "screws": [
+    "s4",
+    "s5",
+    "s6",
+    "s7"
+  ],
+  "grime": [
+    "g1"
+  ],
+  "parts": [
+    {
+      "id": "glow_driver",
+      "name": "Glow Driver",
+      "slot": "slot_b"
+    }
+  ],
+  "sticker": {
+    "id": "clover_dot",
+    "name": "Clover Dot",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "healthy": {
+    "id": "speaker_cone",
+    "name": "Speaker Cone",
+    "slot": "slot_a"
+  },
+  "face": {
+    "id": "clip_glass",
+    "name": "Screen Glass",
+    "style": "screen"
+  },
+  "battery": {
+    "id": "clip_cell",
+    "name": "Clip Battery"
+  },
+  "solder": [
+    "j0"
+  ],
+  "owner": {
+    "name": "Pim",
+    "color": "e6a39a",
+    "note": "Hi! I play tiny puzzle games on my lunch break.\nThis clip-on screen fits right in my pocket.",
+    "problem": "It slipped onto the garden path and the glass got a spiderweb.",
+    "thanks": "Shiny new glass! Lunch-break puzzles are back. Thank you!",
+    "scene": {
+      "place": "garden",
+      "time": "day",
+      "fx": "sparkles"
+    }
+  }
+}

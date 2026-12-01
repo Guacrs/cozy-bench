@@ -1,0 +1,67 @@
+{
+  "id": "drizzle_deck",
+  "order": 9,
+  "day": 4,
+  "name": "Drizzle Deck",
+  "kind": "capture",
+  "flavor": "A recording box that keeps cooking-game episodes crisp.",
+  "palette": {
+    "body": "8fa9b8",
+    "accent": "f2cc8f",
+    "screen": "25323a",
+    "ink": "1c262c"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5"
+  ],
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "light_strip",
+      "name": "Light Strip",
+      "slot": "slot_a",
+      "keyed": true
+    },
+    {
+      "id": "record_chip",
+      "name": "Record Chip",
+      "slot": "slot_b"
+    }
+  ],
+  "sticker": {
+    "id": "drizzle_drop",
+    "name": "Drizzle Drop",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "torx",
+  "screw_heads": {
+    "s4": "phillips",
+    "s5": "phillips"
+  },
+  "shield": true,
+  "ribbons": [
+    "r0",
+    "r1"
+  ],
+  "owner": {
+    "name": "Rosalind",
+    "color": "6f8f9a",
+    "note": "Hello! I record cozy cooking games for my friends.\nWe swap recipes after every episode.",
+    "problem": "The recording flickers and then the light goes out.",
+    "thanks": "Every episode is crisp again. Here's a pretend pie for you!",
+    "scene": {
+      "place": "cafe",
+      "time": "dusk",
+      "fx": "hearts"
+    }
+  }
+}
