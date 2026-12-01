@@ -66,7 +66,7 @@ godot --headless --path . --export-debug "Android" build/cozy-bench-debug.apk
 
 The standard Android debug password is not a release secret. Do not commit a keystore.
 
-The phone build is the **Android Slim** preset: release export, arm64-v8a only, native libraries stored compressed, and a CI-built Godot template (`ci/slim_scons_flags.txt`) with 3D, Vulkan, advanced GUI, and unused modules left out. The artifact name is **`cozy-bench-arm64-release-apk`**. That file is the one to sideload on a Galaxy S23 Ultra. The debug APK stays fat on purpose so the x86_64 emulator can install it.
+The phone build is the **Android Slim** preset: release export, arm64-v8a only, native libraries stored compressed, and a CI-built Godot template (`ci/slim_scons_flags.txt`) with Vulkan, 3D physics, advanced GUI, and unused modules left out (3D rendering stays in for the 3D bench). The artifact name is **`cozy-bench-arm64-release-apk`**. That file is the one to sideload on a Galaxy S23 Ultra. The debug APK stays fat on purpose so the x86_64 emulator can install it.
 
 Each CI run stamps the APK with a rising version code (the run number), so a newer build can install over an older one.
 
