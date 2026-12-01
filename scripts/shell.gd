@@ -84,8 +84,8 @@ func _build_menu() -> void:
 	how_box.add_child(_label("How it works", 22, INK, true))
 	for line in [
 		"1.  Pick a broken gadget.",
-		"2.  Follow the glow: tap, drag and rub where it points.",
-		"3.  Swap in new parts, close it up, press Power.",
+		"2.  Grab the right tool: twist screws, pry the lid, test parts.",
+		"3.  Swap the dead part, close it up, hold Power.",
 	]:
 		how_box.add_child(_label(line, 20, INK))
 	column.add_child(_spacer(4))
