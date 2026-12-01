@@ -38,6 +38,28 @@ func _ready() -> void:
 	_show_menu()
 
 
+## Android Back (and Esc on a desktop) steps back one screen; only the title screen quits.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		go_back()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		go_back()
+		get_viewport().set_input_as_handled()
+
+
+func go_back() -> void:
+	if repair.visible:
+		repair.go_back()
+	elif select_screen.visible or shop.visible:
+		_show_menu()
+	else:
+		Progress.save_data()
+		get_tree().quit()
+
+
 func _build_menu() -> void:
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

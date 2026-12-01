@@ -135,6 +135,24 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## Called for Android Back. The how-to card closes first; otherwise leave the bench.
+func go_back() -> void:
+	if intro.visible:
+		_dismiss_intro()
+		return
+	audio.play("ui")
+	exited.emit()
+
+
+func _dismiss_intro() -> void:
+	intro.visible = false
+	var progress := get_node_or_null("/root/Progress")
+	if progress != null:
+		progress.intro_seen = true
+		progress.save_data()
+	boost_until = _now() + 3.0
+
+
 func _now() -> float:
 	return anim_t
 
@@ -1046,12 +1064,7 @@ func _build_intro() -> void:
 	go.add_theme_color_override("font_hover_color", CREAM)
 	go.pressed.connect(func() -> void:
 		audio.play("ui")
-		intro.visible = false
-		var progress := get_node_or_null("/root/Progress")
-		if progress != null:
-			progress.intro_seen = true
-			progress.save_data()
-		boost_until = _now() + 3.0
+		_dismiss_intro()
 	)
 	box.add_child(go)
 
