@@ -48,6 +48,16 @@
     "name": "Rumble Motor",
     "slot": "slot_a"
   },
+  "face": {
+    "id": "button_plate",
+    "name": "Button Plate",
+    "style": "buttons"
+  },
+  "battery": {
+    "id": "pad_cell",
+    "name": "Pad Battery"
+  },
+  "shield": true,
   "owner": {
     "name": "Hollis",
     "color": "e07a5f",

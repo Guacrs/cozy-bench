@@ -1,14 +1,54 @@
 {
-  "id": "shared_bench",
   "steps": [
     "unscrew",
+    "face_off",
     "open_shell",
+    "battery_out",
+    "unclip_ribbons",
+    "lift_shield",
     "clean",
     "diagnose",
     "swap_parts",
+    "solder",
     "place_sticker",
+    "shield_on",
+    "clip_ribbons",
+    "battery_in",
     "close_shell",
     "rescrew",
+    "face_on",
     "power_on"
-  ]
+  ],
+  "optional": [
+    "face_off",
+    "battery_out",
+    "unclip_ribbons",
+    "lift_shield",
+    "solder",
+    "place_sticker",
+    "shield_on",
+    "clip_ribbons",
+    "battery_in",
+    "face_on"
+  ],
+  "order_notes": {
+    "unscrew": "Screws out first, so nothing gets scratched.",
+    "face_off": "The cracked glass comes off before the case opens.",
+    "open_shell": "Pop the lid open first, then we can see inside.",
+    "battery_out": "Battery out first. It keeps everything safe while we work.",
+    "unclip_ribbons": "Unclip the ribbon cables before lifting the shield, so they don't tug.",
+    "lift_shield": "Lift the shield off to reach the board underneath.",
+    "clean": "Let's dust the board first so we can see clearly.",
+    "diagnose": "Test the parts first, so we know which one needs swapping.",
+    "swap_parts": "The new part goes in before we close anything up.",
+    "solder": "Warm the loose joints with the iron before moving on.",
+    "place_sticker": "Pop the badge on while the inside is still open.",
+    "shield_on": "Shield goes back first, then the ribbons, then the battery.",
+    "clip_ribbons": "Clip the ribbons in next. The battery comes after.",
+    "battery_in": "Battery back in before the lid closes.",
+    "close_shell": "Close the lid before the screws go back.",
+    "rescrew": "Screws back in before the new glass goes on top.",
+    "face_on": "Fit the new glass last, right before power.",
+    "power_on": "Almost there. Hold Power to wake it up."
+  }
 }

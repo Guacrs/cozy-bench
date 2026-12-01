@@ -5,6 +5,7 @@ const DataBank = preload("res://scripts/data_bank.gd")
 var devices: Array = []
 var layout: Dictionary = {}
 var steps: Array = []
+var order_notes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -13,6 +14,7 @@ func _ready() -> void:
 
 func reload() -> void:
 	steps = DataBank.load_action_steps()
+	order_notes = DataBank.load_action_set().get("order_notes", {})
 	layout = DataBank.load_layout()
 	devices = DataBank.load_devices()
 

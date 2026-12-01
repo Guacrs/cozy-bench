@@ -27,7 +27,8 @@
     {
       "id": "lever_switch",
       "name": "Lever Switch",
-      "slot": "slot_a"
+      "slot": "slot_a",
+      "keyed": true
     },
     {
       "id": "gate_plate",
@@ -45,6 +46,14 @@
     "s6": "phillips",
     "s7": "phillips"
   },
+  "shield": true,
+  "ribbons": [
+    "r0"
+  ],
+  "solder": [
+    "j0",
+    "j1"
+  ],
   "owner": {
     "name": "Wren",
     "color": "a9b8e0",

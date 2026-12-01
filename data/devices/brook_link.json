@@ -25,7 +25,8 @@
     {
       "id": "port_board",
       "name": "Port Board",
-      "slot": "slot_a"
+      "slot": "slot_a",
+      "keyed": true
     }
   ],
   "sticker": {
@@ -39,6 +40,10 @@
     "name": "Signal Chip",
     "slot": "slot_b"
   },
+  "ribbons": [
+    "r0",
+    "r1"
+  ],
   "owner": {
     "name": "Tamsin",
     "color": "e6a23c",

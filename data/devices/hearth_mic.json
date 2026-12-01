@@ -41,6 +41,13 @@
     "name": "Desk Clip",
     "slot": "slot_b"
   },
+  "battery": {
+    "id": "mic_cell",
+    "name": "Mic Battery"
+  },
+  "solder": [
+    "j0"
+  ],
   "owner": {
     "name": "Bram",
     "color": "7d9a78",

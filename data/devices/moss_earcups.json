@@ -36,6 +36,10 @@
     "name": "Cushion Ring",
     "slot": "slot_a"
   },
+  "battery": {
+    "id": "earcup_cell",
+    "name": "Earcup Battery"
+  },
   "owner": {
     "name": "Oren",
     "color": "6f8f9a",
