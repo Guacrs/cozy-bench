@@ -63,7 +63,7 @@ jobs:
           grep -q "application-label:'Cozy Bench'" build/badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" build/badging.txt
           grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/badging.txt
-          grep -q "versionCode:'${{ github.run_number }}'" build/badging.txt
+          grep -q "versionCode='${{ github.run_number }}'" build/badging.txt
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -152,13 +152,9 @@ jobs:
           "$AAPT" dump badging build/cozy-bench-arm64-release.apk | tee build/slim-badging.txt
           grep -q "package: name='com.guacrs.cozybench'" build/slim-badging.txt
           grep -q "application-label:'Cozy Bench'" build/slim-badging.txt
-          grep -q "native-code: 'arm64-v8a'" build/slim-badging.txt
-          if grep -q "x86" build/slim-badging.txt; then
-            echo "Slim APK contains an x86 ABI"
-            exit 1
-          fi
+          grep -q "^native-code: 'arm64-v8a'$" build/slim-badging.txt
           grep -E "sdkVersion:'(2[6-9]|[3-9][0-9])'" build/slim-badging.txt
-          grep -q "versionCode:'${{ github.run_number }}'" build/slim-badging.txt
+          grep -q "versionCode='${{ github.run_number }}'" build/slim-badging.txt
           BYTES="$(stat -c%s build/cozy-bench-arm64-release.apk)"
           echo "SLIM_APK_BYTES=${BYTES}"
           echo "SLIM_APK_MIB=$(python3 -c "print(round(${BYTES}/1024/1024, 2))")"
