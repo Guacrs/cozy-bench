@@ -8,6 +8,8 @@ const DeviceArt = preload("res://scripts/device_art.gd")
 var device: Dictionary = {}
 var repaired := false
 var stars := 0
+## Paint and stickers from the optional polish step (empty until polished).
+var look: Dictionary = {}
 var t := 0.0
 
 
@@ -30,7 +32,7 @@ func _draw() -> void:
 		gx += 24.0
 	if repaired:
 		Paint.glow(self, r.get_center(), r.size.x * 0.5, Color(1, 0.85, 0.5, 0.35))
-	DeviceArt.draw_thumb(self, device, r.grow(-6), repaired, t)
+	DeviceArt.draw_thumb(self, DeviceArt.with_look(device, look), r.grow(-6), repaired, t)
 	var tag := Rect2(Vector2(10, 10), Vector2(118 if not repaired else 150, 28))
 	var tag_color := Color("6e8b74") if repaired else Color("e07a5f")
 	Paint.round_rect(self, tag, 14, tag_color.lightened(0.1), tag_color)
