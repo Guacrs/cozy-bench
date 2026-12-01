@@ -618,6 +618,7 @@ func _sample_traces() -> Dictionary:
 
 
 func _clean_and_trace(devices: Array, steps: Array) -> void:
+	_made_up_pieces(devices)
 	var session = RepairSession.new(devices[0], steps)
 	while session.current_step() != "clean" and not session.is_complete():
 		RepairBoard.apply_hint(session)
@@ -630,7 +631,7 @@ func _clean_and_trace(devices: Array, steps: Array) -> void:
 	_expect(note != "" and not session.grime_done[piece_id], "the wrong cleaner does not wipe the piece")
 	session.pick_tool(session.clean_tool(piece_id))
 	_scrub_mask(stage, session)
-	_expect(bool(session.grime_done[piece_id]), "scrubbing past 95 percent finishes the piece")
+	_expect(bool(session.grime_done[piece_id]), "scrubbing it clean finishes the piece")
 
 	var soldered: Dictionary = {}
 	for item in devices:
@@ -715,3 +716,24 @@ func _expect(ok: bool, message: String) -> bool:
 	print("FAIL %s" % message)
 	push_error(message)
 	return false
+
+
+## A 3D gadget only lays out pieces its model really loses. A made-up piece on
+## the mat, or one placed under the 3D gadget, is caught by the validator.
+func _made_up_pieces(devices: Array) -> void:
+	var layout := DataBank.load_layout()
+	for device in devices:
+		if not (device.get("model", null) is Dictionary):
+			continue
+		_expect(RepairBoard.validate(device, layout).is_empty(), "%s lays out only its model's own pieces" % device["id"])
+		var invented: Dictionary = device.duplicate(true)
+		invented["mat_parts"].append({"id": "lens", "name": "Lens", "shape": "lens", "role": "panel", "color": "c9d6ee", "slot": {"x": 40, "y": 880, "w": 120, "h": 120}})
+		_expect(not RepairBoard.validate(invented, layout).is_empty(), "the validator rejects a mat piece the 3D model can't take off")
+		var hidden: Dictionary = device.duplicate(true)
+		for part in hidden["mat_parts"]:
+			if str(part.get("role", "")) == "panel":
+				part["slot"]["y"] = 300
+		_expect(not RepairBoard.validate(hidden, layout).is_empty(), "the validator rejects a mat spot under the 3D gadget")
+		var ghost: Dictionary = device.duplicate(true)
+		ghost["clean_parts"].append({"id": "shell_l", "name": "Left Shell", "tool": "sponge", "shape": "shell", "clean": "e07a5f"})
+		_expect(not RepairBoard.validate(ghost, layout).is_empty(), "the validator rejects cleaning a piece that never comes off")
