@@ -417,11 +417,19 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 		errors.append("%s needs mat_parts, one spot for every piece that comes off" % id)
 		return
 	var screws: Array = device.get("screws", [])
-	var big := screws.size() >= 6
-	var lo := 12 if big else 6
-	var hi := 16 if big else 8
-	if pieces.size() < lo or pieces.size() > hi:
-		errors.append("%s should come apart into %d-%d pieces, found %d" % [id, lo, hi, pieces.size()])
+	# A 3D gadget only lays out pieces its model really loses: its screws and
+	# the covers the model can take off. Nothing on the mat is made up.
+	var modeled: bool = device.get("model", null) is Dictionary
+	if modeled:
+		for part in pieces:
+			if part is Dictionary and str(part.get("role", "")) != "screw" and not MODEL_PIECES.has(str(part.get("model_piece", ""))):
+				errors.append("%s mat part %s is not a piece its 3D model can take off" % [id, str(part.get("id", ""))])
+	else:
+		var big := screws.size() >= 6
+		var lo := 12 if big else 6
+		var hi := 16 if big else 8
+		if pieces.size() < lo or pieces.size() > hi:
+			errors.append("%s should come apart into %d-%d pieces, found %d" % [id, lo, hi, pieces.size()])
 	var body := Reach.rect(layout["device_body"])
 	var seen := {}
 	var rects: Array = []
@@ -450,9 +458,12 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 			errors.append("%s mat part %s sits outside the mat" % [id, piece_id])
 		if not Reach.big_enough(spot, min_side):
 			errors.append("%s mat part %s is smaller than %d px" % [id, piece_id, int(min_side)])
-		if Reach.overlap_area(spot, body) > 1.0:
+		if modeled:
+			if spot.position.y < MODEL_VIEW_BOTTOM:
+				errors.append("%s mat part %s sits under the 3D gadget" % [id, piece_id])
+		elif Reach.overlap_area(spot, body) > 1.0:
 			errors.append("%s mat part %s overlaps the gadget" % [id, piece_id])
-		for screw_id in screws:
+		for screw_id in ([] if modeled else screws):
 			var on_gadget := Reach.rect(layout["screws"][str(screw_id)])
 			if Reach.overlap_area(spot, on_gadget) > 1.0:
 				errors.append("%s mat part %s overlaps a screw still on the gadget" % [id, piece_id])
@@ -493,8 +504,13 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 
 
 const CLEAN_TOOLS := ["sponge", "spray"]
-const SPONGE_SHAPES := ["shell", "panel", "door", "ring", "board", "button", "battery"]
-const SPRAY_SHAPES := ["glass", "lens"]
+const SPONGE_SHAPES := ["shell", "panel", "door", "cover", "ring", "board", "button", "battery"]
+## A board can take either: a damp sponge or a little contact-cleaner spray.
+const SPRAY_SHAPES := ["glass", "lens", "board"]
+## Pieces the 3D model can really take off, and the bottom of the 3D view
+## (Bench3D.VIEW), which mat spots on a 3D gadget stay below.
+const MODEL_PIECES := ["cover"]
+const MODEL_VIEW_BOTTOM := 604.0
 
 
 static func _check_clean_parts(errors: PackedStringArray, device: Dictionary, id: String) -> void:
@@ -523,6 +539,10 @@ static func _check_clean_parts(errors: PackedStringArray, device: Dictionary, id
 			errors.append("%s clean part %s is glass or a lens, so it wants the spray" % [id, piece_id])
 		if not Color.html_is_valid(str(part.get("clean", ""))):
 			errors.append("%s clean part %s needs a clean color" % [id, piece_id])
+		# Every piece cleaned is one that came off (it has a mat spot), or one
+		# cleaned where it sits inside the open gadget.
+		if not bool(part.get("on_gadget", false)) and MatParts.by_id(device, piece_id).is_empty() and device.has("mat_parts"):
+			errors.append("%s clean part %s never comes off, so it can't be cleaned on the mat" % [id, piece_id])
 
 
 static func _check_traces(errors: PackedStringArray, device: Dictionary, playfield: Rect2, min_side: float, clear_top: float, id: String) -> void:
