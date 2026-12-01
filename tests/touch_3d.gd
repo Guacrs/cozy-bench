@@ -38,6 +38,8 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		_expect(ok, "3D touch playthrough finishes %s (%s, slips %d)" % [device["id"], result, v.session.slips])
 		_expect(v.session.stars() == 3, "3D touch playthrough earns three stars on %s" % device["id"])
 		_expect(spins > 0, "%s had to be turned over to finish (%d spins)" % [device["id"], spins])
+		_tick(2.0)
+		_expect((v.orient * Vector3(0, 0, 1)).dot(Bench3D.rest() * Vector3(0, 0, 1)) > 0.99, "%s turns back to its front once it's put back together" % device["id"])
 		if ok:
 			if v._celebrate_tween != null and v._celebrate_tween.is_valid():
 				v._celebrate_tween.custom_step(3.0)
