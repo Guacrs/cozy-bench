@@ -1,0 +1,84 @@
+{
+  "id": "willow_pad",
+  "order": 15,
+  "day": 6,
+  "name": "Willow Pad",
+  "kind": "gamepad",
+  "flavor": "A well-loved family pad that has earned a spa day.",
+  "palette": {
+    "body": "8fbf8f",
+    "accent": "f3e1c7",
+    "screen": "2f4434",
+    "ink": "24342a"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6",
+    "s7"
+  ],
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "rumble_weight",
+      "name": "Rumble Weight",
+      "slot": "slot_a",
+      "keyed": true
+    },
+    {
+      "id": "button_web",
+      "name": "Button Web",
+      "slot": "slot_b"
+    }
+  ],
+  "sticker": {
+    "id": "willow_leaf",
+    "name": "Willow Leaf",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "screw_heads": {
+    "s4": "torx",
+    "s5": "torx",
+    "s6": "torx",
+    "s7": "torx"
+  },
+  "face": {
+    "id": "willow_plate",
+    "name": "Button Plate",
+    "style": "buttons"
+  },
+  "battery": {
+    "id": "willow_cell",
+    "name": "Pad Battery"
+  },
+  "shield": true,
+  "ribbons": [
+    "r0",
+    "r1"
+  ],
+  "solder": [
+    "j0",
+    "j1"
+  ],
+  "owner": {
+    "name": "Fennel",
+    "color": "9a7b4f",
+    "note": "Hi! This pad has been through three family game nights a week.\nIt deserves a spa day.",
+    "problem": "The buttons stick, the rumble rattles, and the front plate cracked.",
+    "thanks": "It feels brand new! Family game night is on tonight.",
+    "scene": {
+      "place": "garden",
+      "time": "dusk",
+      "fx": "hearts"
+    }
+  }
+}

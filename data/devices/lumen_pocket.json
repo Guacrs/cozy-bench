@@ -1,6 +1,7 @@
 {
   "id": "lumen_pocket",
   "order": 1,
+  "day": 1,
   "name": "Lumen Pocket",
   "kind": "handheld",
   "flavor": "A palm-sized story machine whose backlight flickers like a tired firefly.",
@@ -38,5 +39,17 @@
     "name": "Firefly Badge",
     "slot": "slot_sticker"
   },
-  "screw_head": "phillips"
+  "screw_head": "phillips",
+  "owner": {
+    "name": "Juniper",
+    "color": "c9869a",
+    "note": "Hi there! This little one rides the bus with me every morning.\nIt helps me tend my pixel farm before work.",
+    "problem": "The screen flickers like a sleepy firefly, then goes dark.",
+    "thanks": "It glows like new! My turnips are very relieved. Thank you!",
+    "scene": {
+      "place": "bus",
+      "time": "day",
+      "fx": "sparkles"
+    }
+  }
 }

@@ -1,6 +1,7 @@
 {
   "id": "brook_link",
   "order": 3,
+  "day": 2,
   "name": "Brook Link",
   "kind": "capture",
   "flavor": "A little bridge that carried living-room matches onto a second screen.",
@@ -25,7 +26,8 @@
     {
       "id": "port_board",
       "name": "Port Board",
-      "slot": "slot_a"
+      "slot": "slot_a",
+      "keyed": true
     }
   ],
   "sticker": {
@@ -38,5 +40,21 @@
     "id": "signal_chip",
     "name": "Signal Chip",
     "slot": "slot_b"
+  },
+  "ribbons": [
+    "r0",
+    "r1"
+  ],
+  "owner": {
+    "name": "Tamsin",
+    "color": "e6a23c",
+    "note": "Hi! I stream slow fishing games to my grandma.\nShe likes to cheer when I catch a big one.",
+    "problem": "The picture freezes whenever I wiggle the cable.",
+    "thanks": "Grandma saw my biggest fish yet! She says hello and thank you.",
+    "scene": {
+      "place": "studio",
+      "time": "dusk",
+      "fx": "hearts"
+    }
   }
 }

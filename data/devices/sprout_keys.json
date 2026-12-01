@@ -1,0 +1,58 @@
+{
+  "id": "sprout_keys",
+  "order": 5,
+  "day": 2,
+  "name": "Sprout Keys",
+  "kind": "keypad",
+  "flavor": "A little mechanical keypad that clacks like rain on a tin roof.",
+  "palette": {
+    "body": "9cc5a1",
+    "accent": "f6ebd7",
+    "screen": "2f453a",
+    "ink": "243028"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3"
+  ],
+  "grime": [
+    "g0",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "key_row",
+      "name": "Key Row",
+      "slot": "slot_a"
+    }
+  ],
+  "sticker": {
+    "id": "sprout_leaf",
+    "name": "Sprout Leaf",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "healthy": {
+    "id": "switch_plate",
+    "name": "Switch Plate",
+    "slot": "slot_b"
+  },
+  "battery": {
+    "id": "keys_cell",
+    "name": "Keypad Battery"
+  },
+  "owner": {
+    "name": "Marigold",
+    "color": "e6a23c",
+    "note": "Hello! I type cozy farm diaries on this little keypad.\nIt clacks like rain on a tin roof.",
+    "problem": "Half a row of keys stopped answering.",
+    "thanks": "Clack clack! My farm diary is back in business. Thank you!",
+    "scene": {
+      "place": "room",
+      "time": "day",
+      "fx": "sparkles"
+    }
+  }
+}

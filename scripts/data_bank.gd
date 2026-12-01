@@ -18,6 +18,11 @@ static func load_action_steps() -> Array:
 	return data.get("steps", [])
 
 
+static func load_action_set() -> Dictionary:
+	var data = read_json("res://data/action_set.json")
+	return data if data is Dictionary else {}
+
+
 static func load_layout() -> Dictionary:
 	var data = read_json("res://data/layout.json")
 	if data == null or not (data is Dictionary):

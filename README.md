@@ -1,6 +1,6 @@
 # Cozy Bench
 
-A cozy gadget-repair game for Android. You work a warm bench, not a shop counter: six made-up gaming gadgets, each opened a little differently, and no ads in the middle of a job.
+A cozy gadget-repair game for Android. You work a warm bench, not a shop counter: fifteen made-up gaming gadgets arrive over six days, each with a note from the person who loves it, and no ads in the middle of a job.
 
 Godot **4.7.2**, GDScript, package `com.guacrs.cozybench`.
 
@@ -14,22 +14,25 @@ Art and the little clicks are drawn and synthesized in the project. There are no
 
 ## How to play
 
-1. **Play** opens the bench. Six gadgets are shown with a picture. Fixed ones light up and show their best stars.
-2. Tools hang in the **rack** on the left: a Phillips (+) driver, a Torx (star) driver, a pry tool and a tester. Tap one to pick it up and tap it again to put it down. Each screw needs the driver that fits its head, and some gadgets mix both.
-3. Every repair follows the same nine steps, done with real hand motions:
-   - **Twist** each screw out by circling your finger around it.
-   - **Pry** the lid: hold the pry tool and drag on the case.
-   - **Scrub** the dust off the board.
-   - **Test** each part with the tester. Dead parts can look fine until you test them, and some gadgets hide one dead part next to a healthy one.
-   - **Pull** the dead part out, then **drag** the spare in from the tray.
-   - **Drag** the badge onto its spot, then press and **hold** it down.
-   - **Swipe** the lid shut.
-   - Tap each screw in the dish and **twist** it home.
+1. **Play** opens the day picker. Each day brings 2 or 3 gadgets; the next day opens once today's are all fixed. Day 1 starts with an easy tutorial gadget.
+2. Every gadget arrives with a short **note from its owner** and what's wrong in their words. After power-on there is a **thank-you card** with a tiny animated scene of the gadget back in use.
+3. Tools hang in the **rack** on the left: Phillips (+) and Torx (star) drivers, a pry tool, a tester, and two tools from the Workshop: a **soldering iron** and a **suction cup**. Each screw needs the driver that fits its head.
+4. Repairs follow one shared order, done with real hand motions. Gadgets only use the layers they have:
+   - **Twist** screws out by circling a finger around each one.
+   - **Lift** cracked glass or a button plate: hold the suction cup on it, then pull.
+   - **Pry** the lid open.
+   - **Slide** the battery out, **flick** ribbon-cable latches up, and **lift** the metal shield off.
+   - **Scrub** the dust, **test** each part with the tester, **pull** the dead one and **drag** in the spare. Keyed parts land the wrong way round: **tap** to turn them until the notches match, then **hold** to seat them.
+   - **Hold** the soldering iron on each cracked joint until it glows.
+   - Press the badge on, then put everything back **in order**: shield, ribbons, battery, lid, screws, new glass. Reaching for something out of order only shows a gentle note.
    - Press and **hold** Power.
-4. The card at the bottom says what to do, but not where. On your first gadget a ring and a fingertip show each move. After that they only appear when you pause for a few seconds, after a slip, or when you press **Hint**.
-5. Each repair earns 1 to 3 stars. One comes off for pressing Hint, and one for three or more slips (such as the wrong driver or pulling a healthy part). Nothing can break or fall off the bench, and your best stars are kept.
-6. Parts snap when they are near their own socket. **Reset parts** returns seated parts to the tray until the lid is closed. **Next gadget** opens the next one that still needs fixing.
-7. **Shop & Settings** has Mute, a gentle shake toggle, a button to show the how-to card again, and three buttons marked **Coming soon** (Remove Ads, Device pack, Skin pack). They charge nothing. This version has no ads SDK and no billing SDK.
+5. The card at the bottom says what to do, but not where. On the first gadget a ring and a fingertip show each move; after that they appear only when you pause, after a slip, or when you press **Hint**.
+6. Each repair earns 1 to 3 stars (one off for Hint, one off for three or more slips) and **coins**: more for a first fix and for more stars, and a few for every replay. Nothing can break, fall off the bench, or fail.
+7. After power-on you can **polish** the gadget (optional): wipe off fingerprints, pick a paint color, press on stickers. A before/after card follows, and the new look is saved. **Skip**, **Done** and **Back** all carry on at once.
+8. The **Workshop** sells tools that unlock new repair types (the iron for solder joints, the suction cup for cracked fronts) and bench treats: lamps, plants, cutting mats, a mug, a radio, a sleepy cat, and string lights. They show up in the workshop behind the menus, and the mat and lamp also on the repair bench. Gadgets that need a tool you haven't bought say so on their card; replays always pay, so you can never get stuck.
+9. **Shop & Settings** has Mute, a gentle shake toggle, a button to show the how-to card again, and three buttons marked **Coming soon** (Remove Ads, Device pack, Skin pack). They charge nothing. This version has no ads SDK, no billing SDK, and no real-money purchases.
+
+Progress, stars, coins, tools, decorations and polish looks are saved with an atomic write (temp file, then rename).
 
 ## How to build
 
@@ -40,6 +43,8 @@ Headless tests:
 ```bash
 godot --headless --path . -s res://tests/run_tests.gd
 ```
+
+They validate every gadget file, play each repair through with the hints, throw thousands of random touches at every gadget to prove none can soft-lock, check reassembly order, the story text, the shop data and the coin economy, and then run a **scripted touch playthrough** that finishes all fifteen gadgets through the real repair screen with synthetic twists, drags, flicks and holds (plus the polish step).
 
 Android debug export uses the **Android** preset (`export_presets.cfg`):
 
@@ -84,23 +89,21 @@ base64 -w0 cozybench.keystore   # paste this into ANDROID_KEYSTORE_BASE64
 
 Keep the keystore and password somewhere safe, and never commit them. Without the secrets, CI falls back to a throwaway key and shows a warning; that APK works, but you have to uninstall the old one (losing saved progress) before installing it. The debug APK is signed with that same key, so it can update the slim build and the other way around.
 
-The Android **Back** button steps back one screen: it closes the how-to card, then leaves the bench, then returns to the title screen. Back on the title screen quits.
+The Android **Back** button steps back one screen: it closes the owner note or how-to card, leaves the polish step (keeping your changes), then leaves the bench, then returns to the title screen. Back on the title screen quits.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`: Godot 4.7.2 via `barichello/godot-ci:4.7.2`, the headless tests, a debug APK uploaded as **`cozy-bench-debug-apk`**, the slim arm64 release APK, then an Android emulator install of the debug APK that looks for `COZY_BENCH_READY devices=6` and fails on `FATAL EXCEPTION`.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`: Godot 4.7.2 via `barichello/godot-ci:4.7.2`, the headless tests, a debug APK uploaded as **`cozy-bench-debug-apk`**, the slim arm64 release APK, then an Android emulator install of the debug APK that looks for `COZY_BENCH_READY devices=15` and fails on `FATAL EXCEPTION`.
 
 ## How to add a device
 
-Devices do not define their own steps. They only add data.
+Devices do not define their own steps. They only add data to `data/devices/`.
 
-1. Copy `data/devices/lumen_pocket.json` to a new file in `data/devices/`.
-2. Set a unique `id`, `order`, `name`, one- or two-line `flavor`, and a `kind` of `handheld`, `headset`, `capture`, `mic`, `stick`, or `gamepad`. An unknown kind draws as a handheld.
-3. Pick `screws` from the eight spots in `data/layout.json` (`s0`–`s3` are the corners, `s4`/`s5` top and bottom middle, `s6`/`s7` left and right middle) and `grime` from `g0`–`g2`.
-4. Set `screw_head` to `phillips` or `torx`. To mix heads, add `screw_heads`, for example `{"s5": "torx"}`.
-5. Add one or two broken `parts`. Each needs an `id`, a `name`, and a socket of `slot_a` or `slot_b`. With one broken part, you can add a `healthy` part in the other socket, so the player has to test to find the fault.
-6. Optional `sticker` must use `slot_sticker` only. The game will not accept any other slot, so a badge cannot be stuck in the wrong place.
-7. Colors live under `palette` as hex strings (`body`, `accent`, `screen`).
-8. Run the tests. They load every file in `data/devices/`, check that each step's hit areas exist and do not cover each other or the tool rack, and play the whole repair through power-on with the right tools.
+1. Copy an existing file. Set a unique `id`, `order`, `day` (1–6, at most three gadgets per day), `name`, a short `flavor`, and a `kind`: `handheld`, `headset`, `capture`, `mic`, `stick`, `gamepad`, `keypad` or `speaker`.
+2. Pick `screws` from the eight spots in `data/layout.json` and `grime` from `g0`–`g2`. Set `screw_head` (`phillips` or `torx`) and optionally `screw_heads` to mix them.
+3. Add one or two broken `parts` in `slot_a`/`slot_b` (add `"keyed": true` for a part that must be turned the right way), and optionally a `healthy` decoy in the other socket.
+4. Optional layers: `face` (`{"id", "name", "style": "screen" | "buttons"}`, needs the suction cup), `battery` (`{"id", "name"}`), `ribbons` (`["r0"]` or `["r0", "r1"]`), `shield: true`, and `solder` (`["j0"]` or `["j0", "j1"]`, needs the iron). An optional `sticker` uses `slot_sticker` only.
+5. Write the `owner` story: `name`, `color`, a 1–3 line `note`, the `problem` in their words, a `thanks`, and a `scene` (`place`: room, bus, studio, cafe, porch or garden; `time`: day, dusk or night; `fx`: sparkles, rain, hearts, notes, stars or leaves). Keep it cozy: the validator rejects sad or scary words.
+6. Run the tests. They check every hit area exists, is at least 72 px, and never hides another live target; play the repair through; fuzz it for soft-locks; and check the coin economy still pays for every tool in time.
 
-The shared order is `data/action_set.json`. Hit areas and the snap distance are `data/layout.json`. Keeping new gadgets on that layout is what stops parts from becoming unreachable.
+The shared order and the gentle out-of-order notes are in `data/action_set.json`. Hit areas are in `data/layout.json`. Coins, prices, decorations, paint colors and sticker shapes are in `data/shop.json`.
 
 To sell packs later, replace the `Billing` autoload (`scripts/placeholder_billing.gd`) with a Google Play Billing implementation that still exposes `list_products()` and `purchase(product_id)`. Leave the repair scene alone; it never calls the shop.

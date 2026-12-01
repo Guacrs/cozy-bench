@@ -1,0 +1,75 @@
+{
+  "id": "comet_stick",
+  "order": 13,
+  "day": 6,
+  "name": "Comet Stick",
+  "kind": "stick",
+  "flavor": "The star of the library's monthly retro game night.",
+  "palette": {
+    "body": "3f5a8a",
+    "accent": "f2c14e",
+    "screen": "1f2433",
+    "ink": "171b26"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s6",
+    "s7"
+  ],
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "lever_spring",
+      "name": "Lever Spring",
+      "slot": "slot_a"
+    },
+    {
+      "id": "button_board",
+      "name": "Button Board",
+      "slot": "slot_b",
+      "keyed": true
+    }
+  ],
+  "sticker": {
+    "id": "comet_tail",
+    "name": "Comet Tail",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "screw_heads": {
+    "s6": "torx",
+    "s7": "torx"
+  },
+  "face": {
+    "id": "comet_plate",
+    "name": "Button Plate",
+    "style": "buttons"
+  },
+  "shield": true,
+  "ribbons": [
+    "r0",
+    "r1"
+  ],
+  "solder": [
+    "j0"
+  ],
+  "owner": {
+    "name": "Odette",
+    "color": "a9b8e0",
+    "note": "Hi! Our library hosts a retro game night every month.\nThis stick is everyone's favorite.",
+    "problem": "The buttons cracked and the lever feels wobbly.",
+    "thanks": "Game night was packed! Everyone cheered for the comet stick.",
+    "scene": {
+      "place": "studio",
+      "time": "night",
+      "fx": "stars"
+    }
+  }
+}

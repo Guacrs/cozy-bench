@@ -6,62 +6,142 @@ extends RefCounted
 const Reach = preload("res://scripts/reach.gd")
 const PART_SLOTS := ["slot_a", "slot_b"]
 const STICKER_SLOT := "slot_sticker"
-const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
+const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
 const HEADS := ["phillips", "torx"]
-const RACK := ["phillips", "torx", "pry", "probe"]
+const RACK := ["phillips", "torx", "pry", "probe", "iron", "suction"]
+const FACE_STYLES := ["screen", "buttons"]
 
 
 static func targets_for(device: Dictionary, layout: Dictionary, session) -> Array:
 	var step := str(session.current_step())
 	var out: Array = []
-	if step == "unscrew":
-		for id in device.get("screws", []):
-			var screw_id := str(id)
-			if not session.screws_out.get(screw_id, false):
-				out.append(_target("screw_%s" % screw_id, layout["screws"][screw_id]))
-	elif step == "open_shell" or step == "close_shell":
-		out.append(_target("shell", layout["shell"]))
-	elif step == "clean":
-		for id in device.get("grime", []):
-			var grime_id := str(id)
-			if not session.grime_done.get(grime_id, false):
-				out.append(_target("grime_%s" % grime_id, layout["grime"][grime_id]))
-	elif step == "diagnose":
-		for slot in session.sockets():
-			if not session.tested.get(slot, false):
-				out.append(_target("probe_%s" % slot, layout["slots"][slot]))
-	elif step == "swap_parts":
-		var index := 0
-		for part in device.get("parts", []):
-			var part_id := str(part.get("id", ""))
-			if not session.broken_out.get(part_id, false):
-				out.append(_target("broken_%s" % part_id, layout["slots"][str(part.get("slot", ""))]))
-			elif not session.installed.get(part_id, false):
-				var tray_key := "part0" if index == 0 else "part1"
-				out.append(_target("good_%s" % part_id, layout["tray"][tray_key]))
-			index += 1
-	elif step == "place_sticker" and session.has_sticker() and not session.sticker_on:
-		out.append(_target("sticker", layout["tray"]["sticker"]))
-	elif step == "rescrew":
-		for id in device.get("screws", []):
-			var screw_id := str(id)
-			if not session.screws_in.get(screw_id, false):
-				out.append(_target("screw_%s" % screw_id, layout["screw_dish"][screw_id]))
-	elif step == "power_on":
-		out.append(_target("power", layout["power"]))
+	match step:
+		"unscrew":
+			for id in device.get("screws", []):
+				var screw_id := str(id)
+				if not session.screws_out.get(screw_id, false):
+					out.append(_target("screw_%s" % screw_id, layout["screws"][screw_id]))
+		"face_off":
+			out.append(_target("face", layout["face"]))
+		"open_shell", "close_shell":
+			out.append(_target("shell", layout["shell"]))
+		"battery_out":
+			out.append(_target("battery", layout["battery"]))
+		"battery_in":
+			out.append(_target("battery", layout["tray"]["battery"]))
+		"unclip_ribbons", "clip_ribbons":
+			var flags: Dictionary = session.ribbons_open if step == "unclip_ribbons" else session.ribbons_shut
+			for id in device.get("ribbons", []):
+				if not flags.get(str(id), false):
+					out.append(_target("ribbon_%s" % str(id), layout["ribbons"][str(id)]))
+		"lift_shield":
+			out.append(_target("shield", layout["shield"]))
+		"shield_on":
+			out.append(_target("shield", layout["shield_park"]))
+		"clean":
+			for id in device.get("grime", []):
+				var grime_id := str(id)
+				if not session.grime_done.get(grime_id, false):
+					out.append(_target("grime_%s" % grime_id, layout["grime"][grime_id]))
+		"diagnose":
+			for slot in session.sockets():
+				if not session.tested.get(slot, false):
+					out.append(_target("probe_%s" % slot, layout["slots"][slot]))
+		"swap_parts":
+			var index := 0
+			for part in device.get("parts", []):
+				var part_id := str(part.get("id", ""))
+				var slot := str(part.get("slot", ""))
+				if not session.broken_out.get(part_id, false):
+					out.append(_target("broken_%s" % part_id, layout["slots"][slot]))
+				elif session.loose.has(part_id):
+					var verb := "turn" if int(session.loose[part_id]) != 0 else "seat"
+					out.append(_target("%s_%s" % [verb, part_id], layout["slots"][slot]))
+				elif not session.installed.get(part_id, false):
+					out.append(_target("good_%s" % part_id, layout["tray"][tray_key(index)]))
+				index += 1
+		"solder":
+			for id in device.get("solder", []):
+				if not session.joints.get(str(id), false):
+					out.append(_target("joint_%s" % str(id), layout["joints"][str(id)]))
+		"place_sticker":
+			if session.has_sticker() and not session.sticker_on:
+				out.append(_target("sticker", layout["tray"]["sticker"]))
+		"rescrew":
+			for id in device.get("screws", []):
+				var screw_id := str(id)
+				if not session.screws_in.get(screw_id, false):
+					out.append(_target("screw_%s" % screw_id, layout["screw_dish"][screw_id]))
+		"face_on":
+			out.append(_target("face", layout["tray"]["face"]))
+		"power_on":
+			out.append(_target("power", layout["power"]))
+	return out
+
+
+static func tray_key(index: int) -> String:
+	return "part0" if index == 0 else "part1"
+
+
+## Where a step's pieces live on the bench, whether or not that step is active.
+## The repair screen uses this to give a gentle note when the player reaches
+## for something that comes later (or earlier) in the order.
+static func rects_for_step(device: Dictionary, layout: Dictionary, step: String) -> Array:
+	var out: Array = []
+	match step:
+		"unscrew", "rescrew":
+			for id in device.get("screws", []):
+				out.append(Reach.rect(layout["screws"][str(id)]))
+		"face_off", "face_on":
+			if device.get("face", null) is Dictionary:
+				out.append(Reach.rect(layout["face"]))
+		"open_shell", "close_shell":
+			out.append(Reach.rect(layout["shell"]))
+		"battery_out", "battery_in":
+			if device.get("battery", null) is Dictionary:
+				out.append(Reach.rect(layout["battery"]))
+		"unclip_ribbons", "clip_ribbons":
+			for id in device.get("ribbons", []):
+				out.append(Reach.rect(layout["ribbons"][str(id)]))
+		"lift_shield", "shield_on":
+			if bool(device.get("shield", false)):
+				out.append(Reach.rect(layout["shield"]))
+		"solder":
+			for id in device.get("solder", []):
+				out.append(Reach.rect(layout["joints"][str(id)]))
+		"power_on":
+			out.append(Reach.rect(layout["power"]))
 	return out
 
 
 static func apply(session, target_id: String) -> bool:
+	var step := str(session.current_step())
 	if target_id.begins_with("screw_"):
 		var screw_id := target_id.trim_prefix("screw_")
-		if session.current_step() == "unscrew":
+		if step == "unscrew":
 			return session.unscrew(screw_id)
 		return session.rescrew(screw_id)
 	if target_id == "shell":
-		if session.current_step() == "open_shell":
+		if step == "open_shell":
 			return session.open_shell()
 		return session.close_shell()
+	if target_id == "face":
+		if step == "face_off":
+			return session.remove_face()
+		return session.place_face()
+	if target_id == "battery":
+		if step == "battery_out":
+			return session.remove_battery()
+		return session.insert_battery()
+	if target_id.begins_with("ribbon_"):
+		var ribbon_id := target_id.trim_prefix("ribbon_")
+		if step == "unclip_ribbons":
+			return session.unclip(ribbon_id)
+		return session.clip(ribbon_id)
+	if target_id == "shield":
+		if step == "lift_shield":
+			return session.lift_shield()
+		return session.place_shield()
 	if target_id.begins_with("grime_"):
 		return session.clean(target_id.trim_prefix("grime_"))
 	if target_id.begins_with("probe_"):
@@ -71,6 +151,12 @@ static func apply(session, target_id: String) -> bool:
 	if target_id.begins_with("good_"):
 		var part_id := target_id.trim_prefix("good_")
 		return session.place_good(part_id, session.part_slot(part_id))
+	if target_id.begins_with("turn_"):
+		return session.rotate_part(target_id.trim_prefix("turn_"))
+	if target_id.begins_with("seat_"):
+		return session.seat_part(target_id.trim_prefix("seat_"))
+	if target_id.begins_with("joint_"):
+		return session.solder(target_id.trim_prefix("joint_"))
 	if target_id == "sticker":
 		return session.place_sticker(session.sticker_slot())
 	if target_id == "power":
@@ -129,6 +215,8 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 			for part in parts:
 				if str(part.get("slot", "")) == str(healthy.get("slot", "")):
 					errors.append("%s healthy part shares a socket with a broken one" % id)
+	_check_story(errors, device, id)
+	_check_layers(errors, device, layout, playfield, min_side, clear_top, id)
 	_check_rack(errors, layout, playfield, min_side, clear_top, id)
 
 	var screw_rects: Array = []
@@ -182,11 +270,11 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 			var slot_rect := Reach.rect(layout["slots"][slot_name])
 			slot_rects.append(slot_rect)
 			_check_rect(errors, slot_rect, playfield, min_side, clear_top, "%s slot %s" % [id, slot_name])
-		var tray_key := "part0" if index == 0 else "part1"
-		if not layout["tray"].has(tray_key):
-			errors.append("%s is missing tray cell %s" % [id, tray_key])
+		var cell := tray_key(index)
+		if not layout["tray"].has(cell):
+			errors.append("%s is missing tray cell %s" % [id, cell])
 		else:
-			var tray_rect := Reach.rect(layout["tray"][tray_key])
+			var tray_rect := Reach.rect(layout["tray"][cell])
 			tray_rects.append(tray_rect)
 			_check_rect(errors, tray_rect, playfield, min_side, clear_top, "%s tray %s" % [id, part_id])
 		index += 1
@@ -212,13 +300,122 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 	return errors
 
 
+## The optional layers: cracked glass, battery, ribbon latches, shield, solder
+## joints and keyed parts. Each must point at real bench spots, be big enough to
+## touch, and never overlap another target that is live at the same time.
+static func _check_layers(errors: PackedStringArray, device: Dictionary, layout: Dictionary, playfield: Rect2, min_side: float, clear_top: float, id: String) -> void:
+	var face = device.get("face", null)
+	if face != null:
+		if not (face is Dictionary) or str(face.get("id", "")).is_empty() or str(face.get("name", "")).is_empty():
+			errors.append("%s face needs an id and a name" % id)
+		elif not FACE_STYLES.has(str(face.get("style", "screen"))):
+			errors.append("%s face style must be screen or buttons" % id)
+		_check_rect(errors, Reach.rect(layout["face"]), playfield, min_side, clear_top, "%s face" % id)
+		_check_rect(errors, Reach.rect(layout["tray"]["face"]), playfield, min_side, clear_top, "%s face tray" % id)
+	var battery = device.get("battery", null)
+	if battery != null:
+		if not (battery is Dictionary) or str(battery.get("id", "")).is_empty() or str(battery.get("name", "")).is_empty():
+			errors.append("%s battery needs an id and a name" % id)
+		_check_rect(errors, Reach.rect(layout["battery"]), playfield, min_side, clear_top, "%s battery bay" % id)
+		_check_rect(errors, Reach.rect(layout["tray"]["battery"]), playfield, min_side, clear_top, "%s battery tray" % id)
+	var ribbon_rects: Array = []
+	var ribbons: Array = device.get("ribbons", [])
+	if ribbons.size() > 2:
+		errors.append("%s has more than two ribbon latches" % id)
+	for ribbon in ribbons:
+		if not layout["ribbons"].has(str(ribbon)):
+			errors.append("%s ribbon %s has no latch spot" % [id, ribbon])
+			continue
+		var r := Reach.rect(layout["ribbons"][str(ribbon)])
+		ribbon_rects.append(r)
+		_check_rect(errors, r, playfield, min_side, clear_top, "%s ribbon %s" % [id, ribbon])
+	_check_separated(errors, ribbon_rects, "%s ribbon latches" % id)
+	if device.has("shield") and not (device["shield"] is bool):
+		errors.append("%s shield must be true or false" % id)
+	if bool(device.get("shield", false)):
+		_check_rect(errors, Reach.rect(layout["shield"]), playfield, min_side, clear_top, "%s shield" % id)
+		_check_rect(errors, Reach.rect(layout["shield_park"]), playfield, min_side, clear_top, "%s shield rest" % id)
+		if Reach.overlap_area(Reach.rect(layout["shield_park"]), Reach.rect(layout["device_body"])) > 1.0:
+			errors.append("%s shield rest sits on the gadget" % id)
+	var joint_rects: Array = []
+	for joint in device.get("solder", []):
+		if not layout["joints"].has(str(joint)):
+			errors.append("%s solder joint %s has no spot" % [id, joint])
+			continue
+		var r := Reach.rect(layout["joints"][str(joint)])
+		joint_rects.append(r)
+		_check_rect(errors, r, playfield, min_side, clear_top, "%s joint %s" % [id, joint])
+	_check_separated(errors, joint_rects, "%s solder joints" % id)
+	for part in device.get("parts", []):
+		if part.has("keyed") and not (part["keyed"] is bool):
+			errors.append("%s part %s keyed must be true or false" % [id, part.get("id", "")])
+	var cells: Array = []
+	for key in ["part0", "part1", "face", "battery", "sticker", "discard"]:
+		if not layout["tray"].has(key):
+			errors.append("tray is missing its %s cell" % key)
+		else:
+			cells.append(Reach.rect(layout["tray"][key]))
+	_check_separated(errors, cells, "%s organizer cells" % id)
+
+
+## Story text lives in the device JSON. Notes stay short and cozy: 1 to 3 lines,
+## nothing sad or scary, and every gadget has an owner, a problem and a thank-you.
+const STORY_PLACES := ["room", "bus", "studio", "cafe", "porch", "garden"]
+const STORY_TIMES := ["day", "dusk", "night"]
+const STORY_FX := ["sparkles", "rain", "hearts", "notes", "stars", "leaves"]
+const GLOOMY := [
+	"sad", "cry", "cried", "tears", "die", "died", "death", "dead", "funeral", "scary", "scared",
+	"afraid", "fear", "ghost", "monster", "nightmare", "blood", "kill", "hate", "angry", "lonely",
+	"hospital", "sick", "lost", "grief", "miss him", "miss her", "passed away", "hurt",
+]
+
+
+static func _check_story(errors: PackedStringArray, device: Dictionary, id: String) -> void:
+	var owner = device.get("owner", null)
+	if not (owner is Dictionary):
+		errors.append("%s needs an owner with a note" % id)
+		return
+	for key in ["name", "note", "problem", "thanks"]:
+		if str(owner.get(key, "")).strip_edges().is_empty():
+			errors.append("%s owner needs %s text" % [id, key])
+	var note := str(owner.get("note", ""))
+	var lines := note.split("\n", false).size()
+	if lines < 1 or lines > 3:
+		errors.append("%s owner note should be 1 to 3 lines, found %d" % [id, lines])
+	for key in ["note", "problem", "thanks"]:
+		var text := str(owner.get(key, ""))
+		if text.length() > 140 * (3 if key == "note" else 1):
+			errors.append("%s owner %s is too long for the card" % [id, key])
+		var words := " " + text.to_lower().replace(".", " ").replace(",", " ").replace("!", " ").replace("?", " ") + " "
+		for gloomy in GLOOMY:
+			if words.find(" %s " % gloomy) >= 0:
+				errors.append("%s owner %s uses '%s'; keep stories cozy" % [id, key, gloomy])
+	if not Color.html_is_valid(str(owner.get("color", ""))):
+		errors.append("%s owner color is not a hex color" % id)
+	var scene = owner.get("scene", null)
+	if not (scene is Dictionary):
+		errors.append("%s owner needs a thank-you scene" % id)
+		return
+	if not STORY_PLACES.has(str(scene.get("place", ""))):
+		errors.append("%s scene place must be one of %s" % [id, ", ".join(STORY_PLACES)])
+	if not STORY_TIMES.has(str(scene.get("time", ""))):
+		errors.append("%s scene time must be day, dusk or night" % id)
+	if not STORY_FX.has(str(scene.get("fx", ""))):
+		errors.append("%s scene fx must be one of %s" % [id, ", ".join(STORY_FX)])
+
+
 ## The tool rack is touchable at every step, so it must never sit on top of any target.
 static func _check_rack(errors: PackedStringArray, layout: Dictionary, playfield: Rect2, min_side: float, clear_top: float, id: String) -> void:
 	if not layout.has("tools"):
 		errors.append("layout has no tool rack")
 		return
 	var others: Array = [Reach.rect(layout["shell"]), Reach.rect(layout["power"])]
-	for group in ["screws", "screw_dish", "grime", "slots", "tray"]:
+	for single in ["face", "battery", "shield", "shield_park"]:
+		if layout.has(single):
+			others.append(Reach.rect(layout[single]))
+	for group in ["screws", "screw_dish", "grime", "slots", "tray", "ribbons", "joints"]:
+		if not layout.has(group):
+			continue
 		for key in layout[group].keys():
 			others.append(Reach.rect(layout[group][key]))
 	var rack_rects: Array = []

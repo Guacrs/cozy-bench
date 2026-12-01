@@ -1,6 +1,7 @@
 {
   "id": "cinder_gate",
-  "order": 5,
+  "order": 6,
+  "day": 3,
   "name": "Cinder Gate",
   "kind": "stick",
   "flavor": "A chunky lever that once launched a thousand stubborn rematches.",
@@ -27,7 +28,8 @@
     {
       "id": "lever_switch",
       "name": "Lever Switch",
-      "slot": "slot_a"
+      "slot": "slot_a",
+      "keyed": true
     },
     {
       "id": "gate_plate",
@@ -44,5 +46,25 @@
   "screw_heads": {
     "s6": "phillips",
     "s7": "phillips"
+  },
+  "shield": true,
+  "ribbons": [
+    "r0"
+  ],
+  "solder": [
+    "j0",
+    "j1"
+  ],
+  "owner": {
+    "name": "Wren",
+    "color": "a9b8e0",
+    "note": "Hey! This stick lives on the porch for summer tournaments.\nThe whole street comes to play.",
+    "problem": "Two buttons just stopped clicking in the middle of a match.",
+    "thanks": "Click, click, click! The porch tournament is back on.",
+    "scene": {
+      "place": "porch",
+      "time": "dusk",
+      "fx": "stars"
+    }
   }
 }

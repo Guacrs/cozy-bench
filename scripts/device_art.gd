@@ -4,7 +4,7 @@ extends RefCounted
 ## screws always sit on it; the face details tell the gadgets apart.
 
 const Paint = preload("res://scripts/paint.gd")
-const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
+const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
 const BOARD := Color("2f5d50")
 const RADIUS := 44.0
 ## Screw positions relative to the housing's top-left corner; they match data/layout.json.
@@ -43,9 +43,64 @@ static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, 
 			_stick(ci, body, body_color, accent, screen, powered, t)
 		"gamepad":
 			_gamepad(ci, body, body_color, accent, screen, powered, t)
+		"keypad":
+			_keypad(ci, body, body_color, accent, screen, powered, t)
+		"speaker":
+			_speaker(ci, body, body_color, accent, screen, powered, t)
 		_:
 			_handheld(ci, body, body_color, accent, screen, powered, t)
 	_status_led(ci, body.position + Vector2(136, 24), powered, t)
+	for sticker in device.get("_stickers", []):
+		if sticker is Dictionary:
+			var at := body.position + Vector2(float(sticker.get("x", 0.5)) * body.size.x, float(sticker.get("y", 0.5)) * body.size.y)
+			draw_sticker(ci, at, str(sticker.get("shape", "star")), 34.0)
+
+
+## A copy of the device wearing its polish: new body paint and stickers.
+static func with_look(device: Dictionary, look: Dictionary) -> Dictionary:
+	if look.is_empty():
+		return device
+	var out := device.duplicate(true)
+	var paint := str(look.get("paint", ""))
+	if Color.html_is_valid(paint):
+		var palette: Dictionary = out.get("palette", {})
+		palette["body"] = paint
+		out["palette"] = palette
+	out["_stickers"] = look.get("stickers", [])
+	return out
+
+
+const STICKER_COLORS := {
+	"star": "f2b950", "heart": "e07a5f", "leaf": "7fae6b", "moon": "a9b8e0", "flower": "c9869a", "bolt": "f8d77c",
+}
+
+
+## A little vinyl sticker with a white border, drawn from shapes.
+static func draw_sticker(ci: CanvasItem, c: Vector2, shape: String, size: float) -> void:
+	var col := Color.html(str(STICKER_COLORS.get(shape, "f2b950")))
+	var s := size / 34.0
+	ci.draw_circle(c + Vector2(2, 3) * s, size * 0.62, Color(0, 0, 0, 0.18))
+	ci.draw_circle(c, size * 0.62, Color("fffaf0"))
+	match shape:
+		"heart":
+			ci.draw_circle(c + Vector2(-7, -4) * s, 9 * s, col)
+			ci.draw_circle(c + Vector2(7, -4) * s, 9 * s, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-15.5, -1) * s, c + Vector2(15.5, -1) * s, c + Vector2(0, 15) * s]), col)
+		"leaf":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-14, 10) * s, c + Vector2(-8, -8) * s, c + Vector2(12, -14) * s, c + Vector2(8, 6) * s]), col)
+			ci.draw_line(c + Vector2(-12, 10) * s, c + Vector2(8, -10) * s, col.darkened(0.35), 2.0 * s)
+		"moon":
+			ci.draw_circle(c, 15 * s, col)
+			ci.draw_circle(c + Vector2(7, -5) * s, 13 * s, Color("fffaf0"))
+		"flower":
+			for i in 5:
+				var a := i * TAU / 5.0
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * 9 * s, 7 * s, col)
+			ci.draw_circle(c, 6 * s, Color("f8d77c"))
+		"bolt":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(4, -17) * s, c + Vector2(-10, 3) * s, c + Vector2(-1, 3) * s, c + Vector2(-5, 17) * s, c + Vector2(10, -4) * s, c + Vector2(1, -4) * s]), col.darkened(0.1))
+		_:
+			ci.draw_colored_polygon(Paint.star_points(c, 16 * s, 7 * s, 5), col)
 
 
 ## A small framed thumbnail for menus. Draws the full-size art scaled down.
@@ -270,6 +325,43 @@ static func _gamepad(ci: CanvasItem, body: Rect2, body_color: Color, accent: Col
 		Paint.glow(ci, light.get_center(), 60, Color(accent.r, accent.g, accent.b, 0.5))
 	else:
 		Paint.round_rect(ci, light, 9, screen.lightened(0.1), screen)
+
+
+static func _keypad(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var deck := Rect2(body.position + Vector2(60, 70), Vector2(body.size.x - 120, 240))
+	Paint.round_rect(ci, deck, 24, screen.lightened(0.1), screen)
+	var glow_cols := [Color("f2b950"), Color("e07a5f"), Color("9cc5a1"), Color("a9b8e0"), Color("c9869a")]
+	for row in 4:
+		for col in 6:
+			var key := Rect2(deck.position + Vector2(22 + col * 52, 20 + row * 54), Vector2(44, 44))
+			if row == 3 and col > 0 and col < 5:
+				if col != 1:
+					continue
+				key.size.x = 44 + 52 * 3
+			var cap := accent if (row + col) % 3 != 0 else body_color.lightened(0.2)
+			if powered:
+				var lit: Color = glow_cols[(row * 6 + col + int(t * 3.0)) % glow_cols.size()]
+				Paint.glow(ci, key.get_center(), 34, Color(lit.r, lit.g, lit.b, 0.35))
+			Paint.round_rect(ci, Rect2(key.position + Vector2(0, 5), key.size), 9, cap.darkened(0.45))
+			Paint.round_rect(ci, key, 9, cap.lightened(0.1), cap.darkened(0.08))
+			ci.draw_line(key.position + Vector2(8, 7), key.position + Vector2(key.size.x - 10, 7), Color(1, 1, 1, 0.35), 2.0)
+
+
+static func _speaker(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var c := body.position + Vector2(body.size.x * 0.5, 186)
+	var beat := 0.5 + 0.5 * sin(t * 4.0) if powered else 0.0
+	ci.draw_circle(c + Vector2(0, 8), 132, body_color.darkened(0.45))
+	ci.draw_circle(c, 132, accent.darkened(0.06))
+	ci.draw_circle(c, 112 + 4 * beat, screen)
+	for ring in 4:
+		ci.draw_arc(c, 30 + ring * 22, 0, TAU, 48, screen.lightened(0.18), 3.0, true)
+	ci.draw_circle(c, 26 + 3 * beat, body_color.darkened(0.2))
+	ci.draw_circle(c - Vector2(8, 8), 8, Color(1, 1, 1, 0.18))
+	if powered:
+		ci.draw_arc(c, 122, 0, TAU, 64, Color(accent.r, accent.g, accent.b, 0.5 + 0.4 * beat), 6.0, true)
+		Paint.glow(ci, c, 150, Color(accent.r, accent.g, accent.b, 0.2 * beat))
+	Paint.dome(ci, body.position + Vector2(96, 320), 18, accent)
+	Paint.dome(ci, body.position + Vector2(body.size.x - 96, 320), 18, accent.darkened(0.15))
 
 
 ## Handles that peek out from under the housing.

@@ -6,18 +6,14 @@ const RepairSession = preload("res://scripts/repair_session.gd")
 const RepairBoard = preload("res://scripts/repair_board.gd")
 const ProgressStore = preload("res://scripts/progress_store.gd")
 const BillingService = preload("res://scripts/placeholder_billing.gd")
+const Workshop = preload("res://scripts/workshop.gd")
 
 const EXPECTED_STEPS := [
-	"unscrew",
-	"open_shell",
-	"clean",
-	"diagnose",
-	"swap_parts",
-	"place_sticker",
-	"close_shell",
-	"rescrew",
-	"power_on",
+	"unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield",
+	"clean", "diagnose", "swap_parts", "solder", "place_sticker",
+	"shield_on", "clip_ribbons", "battery_in", "close_shell", "rescrew", "face_on", "power_on",
 ]
+const LAYER_STEPS := ["face_off", "battery_out", "unclip_ribbons", "lift_shield", "solder"]
 const BANNED := [
 	"nintendo", "playstation", "xbox", "sony", "microsoft", "atari",
 	"steam deck", "joy-con", "joycon", "dualshock", "elgato",
@@ -35,8 +31,8 @@ func run() -> int:
 	var steps: Array = DataBank.load_action_steps()
 	var layout: Dictionary = DataBank.load_layout()
 	var devices: Array = DataBank.load_devices()
-	_expect(steps == EXPECTED_STEPS, "shared action set is unscrew through power-on, with a test step")
-	_expect(devices.size() == 6, "catalog has 6 devices, found %d" % devices.size())
+	_expect(steps == EXPECTED_STEPS, "shared action set runs unscrew through power-on with every layer in order")
+	_expect(devices.size() == 15, "catalog has 15 gadgets, found %d" % devices.size())
 	var names := {}
 	var ids := {}
 	for device in devices:
@@ -49,16 +45,20 @@ func run() -> int:
 		_repair_device(device, layout, steps, false)
 	_repair_device(_synthetic(false), layout, steps, true)
 	_repair_device(_synthetic(true), layout, steps, true)
-	_soft_locks(devices[0], layout, steps)
-	_soft_locks(devices[2], layout, steps)
+	for device in devices:
+		_soft_locks(device, layout, steps)
+		_fuzz(device, layout, steps)
+	_layers(devices, layout, steps)
 	_tools_and_faults(devices, steps)
 	_variety(devices)
 	_geometry(layout)
 	_billing()
 	_progress()
 	_no_brands_or_ads()
+	_stories(devices)
+	_days_and_shop(devices)
 	if failures == 0:
-		print("ALL TESTS PASSED")
+		print("REPAIR CHECKS PASSED")
 	else:
 		print("FAILED %d CHECKS" % failures)
 	return failures
@@ -77,7 +77,7 @@ func _repair_device(device: Dictionary, layout: Dictionary, steps: Array, synthe
 	_expect(not session.power_on(), "%s ignores an early power-on" % label)
 	_expect(not session.is_complete(), "%s is not complete after a refused power-on" % label)
 	var guard := 0
-	while not session.is_complete() and guard < 48:
+	while not session.is_complete() and guard < 160:
 		guard += 1
 		if not _targets_ok(device, layout, session, "%s step %d" % [label, guard]):
 			return
@@ -86,7 +86,7 @@ func _repair_device(device: Dictionary, layout: Dictionary, steps: Array, synthe
 			_expect(false, "%s hint %s did not advance the repair" % [label, str(hint.get("target", ""))])
 			return
 	_expect(session.is_complete() and session.powered, "%s full repair reaches power-on" % label)
-	_expect(guard < 48, "%s repair finished without looping" % label)
+	_expect(guard < 160, "%s repair finished without looping" % label)
 
 
 func _soft_locks(device: Dictionary, layout: Dictionary, steps: Array) -> void:
@@ -105,7 +105,7 @@ func _soft_locks(device: Dictionary, layout: Dictionary, steps: Array) -> void:
 	_expect(session.hold_good(part_id), "%s can pick up %s" % [label, part_id])
 	_expect(session.reset_parts() != "sealed", "%s reset works while the shell is open" % label)
 	_expect(session.held == "", "%s reset clears a held part" % label)
-	_expect(session.place_good(part_id, own_slot), "%s snaps %s into %s after a reset" % [label, part_id, own_slot])
+	_expect(session.place_good(part_id, own_slot), "%s drops %s into %s after a reset" % [label, part_id, own_slot])
 	if session.has_sticker():
 		_expect(_until(session, "place_sticker"), "%s can reach the sticker step" % label)
 		_expect(not session.place_sticker("slot_a"), "%s sticker refuses the part slot" % label)
@@ -115,12 +115,118 @@ func _soft_locks(device: Dictionary, layout: Dictionary, steps: Array) -> void:
 		session.reset_parts()
 		_expect(not session.sticker_on, "%s reset returns the sticker" % label)
 	var guard := 0
-	while not session.is_complete() and guard < 48:
+	while not session.is_complete() and guard < 160:
 		guard += 1
 		if not RepairBoard.apply_hint(session):
 			_expect(false, "%s could not finish after a reset" % label)
 			return
 	_expect(session.is_complete(), "%s still powers on after misses and a reset" % label)
+
+
+## Throws thousands of random touches at a gadget, including wrong tools,
+## out-of-order targets and resets, then checks the hints can still finish it.
+func _fuzz(device: Dictionary, layout: Dictionary, steps: Array) -> void:
+	var label := str(device.get("id", "device"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = label.hash()
+	var ids: Array = ["shell", "face", "battery", "shield", "sticker", "power", "nonsense"]
+	for id in device.get("screws", []):
+		ids.append("screw_%s" % id)
+	for id in device.get("grime", []):
+		ids.append("grime_%s" % id)
+	for slot in ["slot_a", "slot_b", "slot_sticker"]:
+		ids.append("probe_%s" % slot)
+	for part in device.get("parts", []):
+		for verb in ["broken", "good", "turn", "seat"]:
+			ids.append("%s_%s" % [verb, part["id"]])
+	for id in ["r0", "r1"]:
+		ids.append("ribbon_%s" % id)
+	for id in ["j0", "j1"]:
+		ids.append("joint_%s" % id)
+	var worst := 0
+	for round_index in 30:
+		var session = RepairSession.new(device, steps)
+		for i in 220:
+			var roll := rng.randi_range(0, 9)
+			if roll == 0:
+				session.reset_parts()
+			elif roll <= 2:
+				session.pick_tool(str(RepairSession.TOOLS[rng.randi_range(0, RepairSession.TOOLS.size() - 1)]))
+			elif roll == 3:
+				RepairBoard.apply_hint(session)
+			else:
+				RepairBoard.apply(session, str(ids[rng.randi_range(0, ids.size() - 1)]))
+		var guard := 0
+		while not session.is_complete() and guard < 160:
+			guard += 1
+			if RepairBoard.targets_for(device, layout, session).is_empty() or not RepairBoard.apply_hint(session):
+				break
+		worst = maxi(worst, guard)
+		if not session.is_complete():
+			_expect(false, "%s soft-locked after random touches (round %d, step %s)" % [label, round_index, session.current_step()])
+			return
+	_expect(true, "%s survives 30 rounds of random touches and still powers on" % label)
+
+
+func _layers(devices: Array, layout: Dictionary, steps: Array) -> void:
+	var seen := {}
+	for device in devices:
+		var s = RepairSession.new(device, steps)
+		for step in LAYER_STEPS:
+			if s.uses_step(step):
+				seen[step] = true
+	for step in LAYER_STEPS:
+		_expect(seen.has(step), "some gadget uses the %s layer" % step)
+	_expect(RepairSession.new(devices[0], steps).active_steps().size() <= 9, "the first gadget stays a short tutorial")
+
+	# Reassembly order: each piece goes back only in its turn, and early touches change nothing.
+	var full: Dictionary = _synthetic(true)
+	full["battery"] = {"id": "cell", "name": "Cell"}
+	full["ribbons"] = ["r0", "r1"]
+	full["shield"] = true
+	full["solder"] = ["j0"]
+	full["face"] = {"id": "glass", "name": "Glass", "style": "screen"}
+	full["parts"][0]["keyed"] = true
+	_expect(RepairBoard.validate(full, layout).is_empty(), "a gadget with every layer passes the validator")
+	var s = RepairSession.new(full, steps)
+	_expect(s.active_steps() == EXPECTED_STEPS, "a gadget with every layer walks every step")
+	s.pick_tool("phillips")
+	s.unscrew("s0")
+	s.pick_tool("hand")
+	_expect(not s.remove_face(), "cracked glass needs the suction cup")
+	s.pick_tool("suction")
+	_expect(s.remove_face(), "the suction cup lifts the cracked glass")
+	_expect(not s.insert_battery() and not s.place_shield() and not s.clip("r0"), "nothing goes back before it has come out")
+	_expect(_until(s, "unclip_ribbons"), "a full gadget reaches the ribbons")
+	_expect(not s.lift_shield(), "the shield waits until the ribbons are unclipped")
+	_expect(_until(s, "swap_parts"), "a full gadget reaches the parts")
+	s.remove_broken("fuse")
+	_expect(s.place_good("fuse", "slot_a"), "a keyed part drops into its socket")
+	_expect(not s.installed["fuse"], "a keyed part lands loose")
+	_expect(not s.seat_part("fuse"), "a keyed part cannot be pressed in the wrong way round")
+	_expect(s.rotate_part("fuse") and s.seat_part("fuse"), "turning a keyed part lines it up so it seats")
+	s.pick_tool("hand")
+	_expect(not s.solder("j0"), "a joint needs the soldering iron")
+	s.pick_tool("iron")
+	_expect(s.solder("j0"), "the iron fixes the joint")
+	_expect(_until(s, "shield_on"), "a full gadget reaches reassembly")
+	_expect(not s.insert_battery() and not s.clip("r0") and not s.close_shell(), "reassembly waits for the shield")
+	_expect(s.place_shield(), "the shield goes back first")
+	_expect(s.reset_parts() == "sealed", "parts under a replaced shield stay sealed")
+	_expect(not s.insert_battery(), "the battery waits for the ribbons")
+	_expect(s.clip("r0") and s.clip("r1") and s.insert_battery(), "ribbons then battery go back in order")
+	_expect(not s.place_face(), "the glass waits for the lid and screws")
+	var guard := 0
+	while not s.is_complete() and guard < 60:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	_expect(s.face_in and s.is_complete(), "a full gadget powers on with new glass")
+	_expect(RepairSession.tools_needed(full).has("iron") and RepairSession.tools_needed(full).has("suction"), "a full gadget needs the iron and the suction cup")
+	var bad: Dictionary = full.duplicate(true)
+	bad["ribbons"] = ["r0", "r9"]
+	bad["solder"] = ["j7"]
+	bad["face"] = {"id": "glass", "name": "Glass", "style": "hologram"}
+	_expect(RepairBoard.validate(bad, layout).size() >= 3, "the validator rejects unknown latches, joints and glass styles")
 
 
 func _tools_and_faults(devices: Array, steps: Array) -> void:
@@ -217,7 +323,7 @@ func _targets_ok(device: Dictionary, layout: Dictionary, session, label: String)
 
 func _until(session, step: String) -> bool:
 	var guard := 0
-	while session.current_step() != step and not session.is_complete() and guard < 48:
+	while session.current_step() != step and not session.is_complete() and guard < 160:
 		guard += 1
 		if not RepairBoard.apply_hint(session):
 			return false
@@ -293,12 +399,119 @@ func _no_brands_or_ads() -> void:
 		file_name = dir.get_next()
 	dir.list_dir_end()
 	var repair := FileAccess.get_file_as_string("res://scripts/repair_view.gd").to_lower()
-	_expect(repair.find("mark_complete") >= 0, "finishing a repair autosaves")
+	_expect(repair.find("finish_repair") >= 0, "finishing a repair autosaves and pays coins")
 	_expect(repair.find("purchase") < 0, "the repair screen does not open the shop")
 	for bad in ["admob", "interstitial", "bannerad", "unityads"]:
 		_expect(repair.find(bad) < 0, "repair screen has no %s hook" % bad)
 	var shop := FileAccess.get_file_as_string("res://scripts/shell.gd")
 	_expect(shop.find("Coming soon") >= 0, "shop buttons are marked coming soon")
+
+
+func _stories(devices: Array) -> void:
+	_expect(_compiles("res://scripts/story_scene.gd"), "thank-you scene compiles")
+	var code := FileAccess.get_file_as_string("res://scripts/repair_view.gd")
+	for device in devices:
+		var owner: Dictionary = device.get("owner", {})
+		_expect(not owner.is_empty(), "%s arrives with an owner note" % device["id"])
+		# Story text must live in the data files, not the code.
+		for key in ["note", "problem", "thanks"]:
+			var line := str(owner.get(key, "")).split("\n")[0]
+			_expect(line.length() > 8 and code.find(line) < 0, "%s %s text is data, not code" % [device["id"], key])
+	var gloomy: Dictionary = _synthetic(false)
+	gloomy["owner"]["note"] = "It was so sad.\nI cried.\nThen a ghost came.\nThe end."
+	var errors := RepairBoard.validate(gloomy, DataBank.load_layout())
+	_expect(errors.size() >= 3, "the validator rejects long or gloomy owner notes")
+	var silent: Dictionary = _synthetic(false)
+	silent.erase("owner")
+	_expect(not RepairBoard.validate(silent, DataBank.load_layout()).is_empty(), "the validator requires an owner story")
+	var names := {}
+	for device in devices:
+		names[str(device["owner"].get("name", ""))] = true
+	_expect(names.size() == devices.size(), "every gadget has a different owner")
+
+
+func _days_and_shop(devices: Array) -> void:
+	var shop := Workshop.load_shop()
+	for err in Workshop.validate(shop, devices):
+		_expect(false, "shop.json: %s" % err)
+	_expect(Workshop.validate(shop, devices).is_empty(), "shop data is valid and sells every tool a gadget needs")
+	var days := Workshop.days(devices)
+	_expect(days.size() >= 5, "gadgets arrive over at least five days")
+	for day in days:
+		var n := Workshop.devices_on(devices, day).size()
+		_expect(n >= 2 and n <= 3, "day %d brings 2 or 3 gadgets (found %d)" % [day, n])
+	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "lumen_pocket", "the tutorial gadget comes first on day 1")
+	for device in Workshop.devices_on(devices, 1):
+		_expect(Workshop.missing_tools(device, {}).is_empty(), "%s on day 1 needs no shop tools" % device["id"])
+	_expect(Workshop.open_days(devices, {}) == [1], "only day 1 is open on a fresh save")
+	var kinds := {}
+	for device in devices:
+		kinds[str(device.get("kind", ""))] = true
+	_expect(kinds.size() >= 8, "gadgets come in at least eight shapes")
+	var stores := {}
+	for device in devices:
+		for tool in Workshop.missing_tools(device, {}):
+			stores[tool] = true
+	_expect(stores.has("iron") and stores.has("suction"), "the iron and the suction cup unlock new repair types")
+
+	# Economy: a player who only ever earns one star and buys tools only when a
+	# gadget needs one can always afford it, without any replays.
+	var completed := {}
+	var owned := {}
+	var coins := 0
+	var replays_needed := 0
+	var guard := 0
+	while completed.size() < devices.size() and guard < 200:
+		guard += 1
+		var progressed := false
+		for device in devices:
+			var id := str(device["id"])
+			if completed.has(id) or not Workshop.is_open(device, devices, completed):
+				continue
+			for tool in Workshop.missing_tools(device, owned):
+				var price := int(Workshop.item(shop, tool).get("price", 0))
+				if coins >= price:
+					coins -= price
+					owned[tool] = true
+			if Workshop.missing_tools(device, owned).is_empty():
+				coins += Workshop.coins_for(shop, true, 1, 0)
+				completed[id] = true
+				progressed = true
+		if not progressed:
+			replays_needed += 1
+			coins += Workshop.coins_for(shop, false, 1, 1)
+	_expect(completed.size() == devices.size(), "every gadget can be finished on one-star repairs")
+	_expect(replays_needed == 0, "one-star repairs alone pay for every tool when it's needed (replays needed: %d)" % replays_needed)
+	_expect(Workshop.coins_for(shop, false, 1, 3) > 0, "a replay always earns some coins, so nobody is stuck short of a tool")
+	_expect(Workshop.coins_for(shop, true, 3, 0) > Workshop.coins_for(shop, true, 1, 0), "more stars earn more coins")
+
+	# Buying and saving.
+	var path := "user://cozy_bench_test_shop.json"
+	var store = ProgressStore.new()
+	store.path = path
+	store.load_data()
+	var iron := Workshop.item(shop, "iron")
+	_expect(not store.buy(iron), "the iron cannot be bought with no coins")
+	_expect(store.finish_repair("lumen_pocket", 3, shop) == Workshop.coins_for(shop, true, 3, 0), "a first fix pays coins")
+	_expect(store.finish_repair("lumen_pocket", 3, shop) == Workshop.coins_for(shop, false, 3, 3), "a replay pays a little")
+	store.coins = 200
+	_expect(store.buy(iron) and store.has_tool("iron") and store.coins == 200 - int(iron["price"]), "buying the iron spends coins and puts it on the rack")
+	_expect(not store.buy(iron), "a tool is only bought once")
+	var lamp := Workshop.item(shop, "lamp_mint")
+	_expect(store.buy(lamp) and store.decor.get("lamp", "") == "lamp_mint", "a bought lamp goes straight onto the bench")
+	store.toggle_decor(lamp)
+	_expect(not store.decor.has("lamp"), "a decoration can be put away")
+	store.toggle_decor(lamp)
+	var loaded = ProgressStore.new()
+	loaded.path = path
+	loaded.load_data()
+	_expect(loaded.coins == store.coins and loaded.has_tool("iron") and loaded.decor.get("lamp", "") == "lamp_mint", "coins, tools and decorations are saved")
+	_expect(not FileAccess.file_exists(path + ".tmp"), "shop saves leave no temporary file behind")
+	store.free()
+	loaded.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var smoke := FileAccess.get_file_as_string("res://ci/emulator_smoke.sh")
+	_expect(smoke.find("devices=%d" % devices.size()) >= 0, "the emulator smoke test expects %d gadgets" % devices.size())
 
 
 func _synthetic(with_sticker: bool) -> Dictionary:
@@ -312,6 +525,11 @@ func _synthetic(with_sticker: bool) -> Dictionary:
 		"screws": ["s0"],
 		"grime": ["g0"],
 		"parts": [{"id": "fuse", "name": "Fuse", "slot": "slot_a"}],
+	}
+	device["owner"] = {
+		"name": "Test Pal", "color": "7d9a78", "note": "A friendly test note.",
+		"problem": "It will not turn on.", "thanks": "Thanks!",
+		"scene": {"place": "room", "time": "day", "fx": "sparkles"},
 	}
 	if with_sticker:
 		device["sticker"] = {"id": "spark_dot", "name": "Spark Dot", "slot": "slot_sticker"}

@@ -1,0 +1,62 @@
+{
+  "id": "bumble_buds",
+  "order": 10,
+  "day": 4,
+  "name": "Bumble Buds",
+  "kind": "headset",
+  "flavor": "Round little headphones that hum along with a beehive builder.",
+  "palette": {
+    "body": "f2b950",
+    "accent": "3a2e26",
+    "screen": "3a2e26",
+    "ink": "2a1f18"
+  },
+  "screws": [
+    "s4",
+    "s5",
+    "s6",
+    "s7"
+  ],
+  "grime": [
+    "g0",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "left_driver",
+      "name": "Left Driver",
+      "slot": "slot_a"
+    }
+  ],
+  "sticker": {
+    "id": "bee_badge",
+    "name": "Bee Badge",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "torx",
+  "healthy": {
+    "id": "right_driver",
+    "name": "Right Driver",
+    "slot": "slot_b"
+  },
+  "battery": {
+    "id": "buds_cell",
+    "name": "Buds Battery"
+  },
+  "solder": [
+    "j0",
+    "j1"
+  ],
+  "owner": {
+    "name": "Theo",
+    "color": "7d9a78",
+    "note": "Hey! These buds play bee sounds while I build hives in my sim game.\nBuzz buzz!",
+    "problem": "The left side went quiet and the right side crackles.",
+    "thanks": "Both sides are buzzing happily. The bees approve!",
+    "scene": {
+      "place": "garden",
+      "time": "day",
+      "fx": "notes"
+    }
+  }
+}
