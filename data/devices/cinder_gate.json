@@ -1,6 +1,7 @@
 {
   "id": "cinder_gate",
-  "order": 5,
+  "order": 6,
+  "day": 3,
   "name": "Cinder Gate",
   "kind": "stick",
   "flavor": "A chunky lever that once launched a thousand stubborn rematches.",

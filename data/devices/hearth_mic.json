@@ -1,6 +1,7 @@
 {
   "id": "hearth_mic",
   "order": 4,
+  "day": 2,
   "name": "Hearth Mic",
   "kind": "mic",
   "flavor": "A desk microphone that kept late-night squads warm and close.",

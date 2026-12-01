@@ -1,6 +1,7 @@
 {
   "id": "nook_pad",
-  "order": 6,
+  "order": 7,
+  "day": 3,
   "name": "Nook Pad",
   "kind": "gamepad",
   "flavor": "A rounded pad whose face buttons remember every couch co-op night.",

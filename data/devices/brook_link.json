@@ -1,6 +1,7 @@
 {
   "id": "brook_link",
   "order": 3,
+  "day": 2,
   "name": "Brook Link",
   "kind": "capture",
   "flavor": "A little bridge that carried living-room matches onto a second screen.",

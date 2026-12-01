@@ -1,0 +1,24 @@
+{
+  "coins": {"first_fix": 10, "per_star": 5, "replay": 5, "better_star": 5, "polish": 3},
+  "polish": {
+    "paints": ["e07a5f", "f2b950", "9cc5a1", "6f8f9a", "a9b8e0", "c9869a", "f6ebd7"],
+    "stickers": ["star", "heart", "leaf", "moon", "flower", "bolt"],
+    "max_stickers": 4
+  },
+  "tools": [
+    {"id": "iron", "name": "Soldering Iron", "price": 30, "blurb": "Warms cracked joints until they shine. Unlocks solder repairs."},
+    {"id": "suction", "name": "Suction Cup", "price": 55, "blurb": "Lifts cracked glass and button plates. Unlocks front swaps."}
+  ],
+  "decor": [
+    {"id": "lamp_amber", "name": "Amber Lamp", "spot": "lamp", "price": 25, "color": "e6a23c"},
+    {"id": "lamp_mint", "name": "Mint Lamp", "spot": "lamp", "price": 30, "color": "9cc5a1"},
+    {"id": "plant_fern", "name": "Little Fern", "spot": "plant", "price": 20, "color": "6e8b74"},
+    {"id": "plant_cactus", "name": "Round Cactus", "spot": "plant", "price": 15, "color": "7fae6b"},
+    {"id": "mat_plum", "name": "Plum Mat", "spot": "mat", "price": 25, "color": "6f5f7a"},
+    {"id": "mat_ocean", "name": "Ocean Mat", "spot": "mat", "price": 25, "color": "3f6f8f"},
+    {"id": "mug", "name": "Cocoa Mug", "spot": "shelf_a", "price": 10, "color": "e07a5f"},
+    {"id": "radio", "name": "Tiny Radio", "spot": "shelf_b", "price": 35, "color": "c98a2b"},
+    {"id": "cat", "name": "Sleepy Cat", "spot": "shelf_c", "price": 30, "color": "f2cc8f"},
+    {"id": "lights", "name": "String Lights", "spot": "wall", "price": 40, "color": "f8d77c"}
+  ]
+}

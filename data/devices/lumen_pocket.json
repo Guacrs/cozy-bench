@@ -1,6 +1,7 @@
 {
   "id": "lumen_pocket",
   "order": 1,
+  "day": 1,
   "name": "Lumen Pocket",
   "kind": "handheld",
   "flavor": "A palm-sized story machine whose backlight flickers like a tired firefly.",
