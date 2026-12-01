@@ -4,6 +4,7 @@ const DEFAULT_PATH := "user://cozy_bench_progress.json"
 
 var path := DEFAULT_PATH
 var completed := {}
+var best_stars := {}
 var muted := false
 var shake := true
 var intro_seen := false
@@ -15,6 +16,7 @@ func _ready() -> void:
 
 func load_data() -> void:
 	completed = {}
+	best_stars = {}
 	muted = false
 	shake = true
 	intro_seen = false
@@ -25,6 +27,10 @@ func load_data() -> void:
 		return
 	for id in data.get("completed", []):
 		completed[str(id)] = true
+	var saved_stars = data.get("stars", {})
+	if saved_stars is Dictionary:
+		for id in saved_stars.keys():
+			best_stars[str(id)] = clampi(int(saved_stars[id]), 0, 3)
 	muted = bool(data.get("muted", false))
 	shake = bool(data.get("shake", true))
 	intro_seen = bool(data.get("intro_seen", false))
@@ -40,6 +46,7 @@ func save_data() -> void:
 		return
 	var payload := {
 		"completed": completed.keys(),
+		"stars": best_stars,
 		"muted": muted,
 		"shake": shake,
 		"intro_seen": intro_seen,
@@ -55,9 +62,15 @@ func is_complete(id: String) -> bool:
 	return bool(completed.get(id, false))
 
 
-func mark_complete(id: String) -> void:
+## Records a finished repair. Stars only ever go up, so replaying is never a loss.
+func mark_complete(id: String, stars: int = 0) -> void:
 	completed[id] = true
+	best_stars[id] = maxi(int(best_stars.get(id, 0)), clampi(stars, 0, 3))
 	save_data()
+
+
+func stars_for(id: String) -> int:
+	return int(best_stars.get(id, 0))
 
 
 func _notification(what: int) -> void:

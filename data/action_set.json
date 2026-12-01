@@ -4,6 +4,7 @@
     "unscrew",
     "open_shell",
     "clean",
+    "diagnose",
     "swap_parts",
     "place_sticker",
     "close_shell",

@@ -4,12 +4,36 @@
   "name": "Moss Earcups",
   "kind": "headset",
   "flavor": "Soft-band headphones that used to hum with lobby chatter and rain.",
-  "palette": {"body": "7d9a78", "accent": "e7d3b0", "screen": "31453a", "ink": "243028"},
-  "screws": ["s0", "s1", "s2", "s3"],
-  "grime": ["g0", "g1", "g2"],
-  "parts": [
-    {"id": "cushion_ring", "name": "Cushion Ring", "slot": "slot_a"},
-    {"id": "band_spring", "name": "Band Spring", "slot": "slot_b"}
+  "palette": {
+    "body": "7d9a78",
+    "accent": "e7d3b0",
+    "screen": "31453a",
+    "ink": "243028"
+  },
+  "screws": [
+    "s4",
+    "s5"
   ],
-  "sticker": {"id": "moss_tab", "name": "Moss Tab", "slot": "slot_sticker"}
+  "grime": [
+    "g0",
+    "g1"
+  ],
+  "parts": [
+    {
+      "id": "band_spring",
+      "name": "Band Spring",
+      "slot": "slot_b"
+    }
+  ],
+  "sticker": {
+    "id": "moss_tab",
+    "name": "Moss Tab",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "torx",
+  "healthy": {
+    "id": "cushion_ring",
+    "name": "Cushion Ring",
+    "slot": "slot_a"
+  }
 }

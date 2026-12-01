@@ -7,6 +7,11 @@ const Paint = preload("res://scripts/paint.gd")
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
 const BOARD := Color("2f5d50")
 const RADIUS := 44.0
+## Screw positions relative to the housing's top-left corner; they match data/layout.json.
+const SCREW_SPOTS := {
+	"s0": Vector2(22, 22), "s1": Vector2(478, 22), "s2": Vector2(22, 342), "s3": Vector2(478, 342),
+	"s4": Vector2(250, 22), "s5": Vector2(250, 342), "s6": Vector2(22, 182), "s7": Vector2(478, 182),
+}
 
 
 static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool, t: float = 0.0) -> void:
@@ -26,7 +31,7 @@ static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, 
 	Paint.round_rect(ci, body, RADIUS, body_color.lightened(0.14), body_color.darkened(0.08))
 	Paint.round_outline(ci, body.grow(-6), RADIUS - 6, Color(1, 1, 1, 0.16), 2.0)
 	Paint.round_outline(ci, body, RADIUS, body_color.darkened(0.42), 2.5)
-	_screw_bosses(ci, body, body_color)
+	_screw_bosses(ci, body, body_color, device.get("screws", []))
 	match str(device.get("kind", "")):
 		"headset":
 			_headset(ci, body, body_color, accent, screen, powered, t)
@@ -40,7 +45,7 @@ static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, 
 			_gamepad(ci, body, body_color, accent, screen, powered, t)
 		_:
 			_handheld(ci, body, body_color, accent, screen, powered, t)
-	_status_led(ci, body.position + Vector2(body.size.x * 0.5, 26), powered, t)
+	_status_led(ci, body.position + Vector2(136, 24), powered, t)
 
 
 ## A small framed thumbnail for menus. Draws the full-size art scaled down.
@@ -50,6 +55,11 @@ static func draw_thumb(ci: CanvasItem, device: Dictionary, area: Rect2, powered:
 	var origin := area.position + (area.size - full * scale) * 0.5
 	ci.draw_set_transform(origin, 0.0, Vector2(scale, scale))
 	draw(ci, device, Rect2(Vector2.ZERO, full), false, powered, t)
+	var heads: Dictionary = device.get("screw_heads", {})
+	for id in device.get("screws", []):
+		if SCREW_SPOTS.has(str(id)):
+			var head := str(heads.get(str(id), device.get("screw_head", "phillips")))
+			Paint.screw(ci, SCREW_SPOTS[str(id)], 20, 0.4, head)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -85,9 +95,11 @@ static func _open_housing(ci: CanvasItem, body: Rect2, body_color: Color, t: flo
 	ci.draw_line(Vector2(body.position.x + 110, lid_top + 12), Vector2(body.end.x - 110, lid_top + 12), Color(1, 1, 1, 0.22), 3.0)
 
 
-static func _screw_bosses(ci: CanvasItem, body: Rect2, body_color: Color) -> void:
-	for corner in [Vector2(22, 22), Vector2(body.size.x - 22, 22), Vector2(22, body.size.y - 38), Vector2(body.size.x - 22, body.size.y - 38)]:
-		var c: Vector2 = body.position + corner
+static func _screw_bosses(ci: CanvasItem, body: Rect2, body_color: Color, screws: Array) -> void:
+	for id in screws:
+		if not SCREW_SPOTS.has(str(id)):
+			continue
+		var c: Vector2 = body.position + SCREW_SPOTS[str(id)]
 		ci.draw_circle(c + Vector2(0, 2), 25, body_color.darkened(0.3))
 		ci.draw_circle(c, 24, body_color.darkened(0.12))
 
@@ -147,10 +159,10 @@ static func _handheld(ci: CanvasItem, body: Rect2, body_color: Color, accent: Co
 
 
 static func _headset(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
-	var mid := body.position + Vector2(body.size.x * 0.5, 214)
-	ci.draw_arc(mid, 168, PI * 1.08, PI * 1.92, 40, body_color.darkened(0.4), 34.0, true)
-	ci.draw_arc(mid, 168, PI * 1.08, PI * 1.92, 40, accent.darkened(0.1), 22.0, true)
-	ci.draw_arc(mid + Vector2(0, -3), 168, PI * 1.2, PI * 1.8, 30, Color(1, 1, 1, 0.25), 4.0, true)
+	var mid := body.position + Vector2(body.size.x * 0.5, 226)
+	ci.draw_arc(mid, 150, PI * 1.08, PI * 1.92, 40, body_color.darkened(0.4), 34.0, true)
+	ci.draw_arc(mid, 150, PI * 1.08, PI * 1.92, 40, accent.darkened(0.1), 22.0, true)
+	ci.draw_arc(mid + Vector2(0, -3), 150, PI * 1.2, PI * 1.8, 30, Color(1, 1, 1, 0.25), 4.0, true)
 	for side in [-1.0, 1.0]:
 		var c := body.position + Vector2(body.size.x * 0.5 + side * 128, 218)
 		ci.draw_circle(c + Vector2(0, 6), 92, body_color.darkened(0.45))
@@ -188,7 +200,7 @@ static func _capture(ci: CanvasItem, body: Rect2, body_color: Color, accent: Col
 	for i in 9:
 		var x := face.position.x + 46 + i * 30
 		ci.draw_line(Vector2(x, face.end.y - 36), Vector2(x, face.end.y - 18), body_color.darkened(0.5), 6.0, true)
-	Paint.dome(ci, body.position + Vector2(body.size.x * 0.5, 306), 20, accent)
+	Paint.dome(ci, body.position + Vector2(body.size.x * 0.5 + 110, 300), 20, accent)
 
 
 static func _mic(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:

@@ -102,8 +102,8 @@ static func dome(ci: CanvasItem, c: Vector2, radius: float, color: Color) -> voi
 	ci.draw_circle(c - Vector2(radius * 0.3, radius * 0.34), radius * 0.28, color.lightened(0.45))
 
 
-## Brushed metal screw head with a cross slot.
-static func screw(ci: CanvasItem, c: Vector2, radius: float, turn: float = 0.0) -> void:
+## Brushed metal screw head: a cross slot for Phillips, a six-point star for Torx.
+static func screw(ci: CanvasItem, c: Vector2, radius: float, turn: float = 0.0, head: String = "phillips") -> void:
 	ci.draw_circle(c + Vector2(1.5, 3.0), radius + 1.5, Color(0.08, 0.05, 0.03, 0.35))
 	ci.draw_circle(c, radius, Color("6d6660"))
 	var steps := 6
@@ -111,10 +111,22 @@ static func screw(ci: CanvasItem, c: Vector2, radius: float, turn: float = 0.0) 
 		var t := float(i) / float(steps)
 		var col := Color("8e8780").lerp(Color("f2ece2"), t)
 		ci.draw_circle(c - Vector2(radius, radius) * 0.18 * t, radius * (0.9 - 0.55 * t), col)
+	if head == "torx":
+		ci.draw_colored_polygon(star_points(c, radius * 0.5, radius * 0.27, 6, turn), Color("3d3631"))
+		return
 	var a := Vector2(cos(turn + PI * 0.25), sin(turn + PI * 0.25)) * radius * 0.62
 	var b := Vector2(-a.y, a.x)
 	ci.draw_line(c - a, c + a, Color("3d3631"), maxf(2.0, radius * 0.2), true)
 	ci.draw_line(c - b, c + b, Color("3d3631"), maxf(2.0, radius * 0.2), true)
+
+
+static func star_points(c: Vector2, outer: float, inner: float, points: int, turn: float = 0.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in points * 2:
+		var a := turn - PI * 0.5 + i * PI / float(points)
+		var r := outer if i % 2 == 0 else inner
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
 
 
 static func screw_hole(ci: CanvasItem, c: Vector2, radius: float) -> void:

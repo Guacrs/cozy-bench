@@ -4,12 +4,45 @@
   "name": "Cinder Gate",
   "kind": "stick",
   "flavor": "A chunky lever that once launched a thousand stubborn rematches.",
-  "palette": {"body": "d4654a", "accent": "f2c14e", "screen": "2c2420", "ink": "2a1c18"},
-  "screws": ["s0", "s1", "s2", "s3"],
-  "grime": ["g0", "g1", "g2"],
-  "parts": [
-    {"id": "lever_switch", "name": "Lever Switch", "slot": "slot_a"},
-    {"id": "gate_plate", "name": "Gate Plate", "slot": "slot_b"}
+  "palette": {
+    "body": "d4654a",
+    "accent": "f2c14e",
+    "screen": "2c2420",
+    "ink": "2a1c18"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s6",
+    "s7"
   ],
-  "sticker": {"id": "cinder_mark", "name": "Cinder Mark", "slot": "slot_sticker"}
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "lever_switch",
+      "name": "Lever Switch",
+      "slot": "slot_a"
+    },
+    {
+      "id": "gate_plate",
+      "name": "Gate Plate",
+      "slot": "slot_b"
+    }
+  ],
+  "sticker": {
+    "id": "cinder_mark",
+    "name": "Cinder Mark",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "torx",
+  "screw_heads": {
+    "s6": "phillips",
+    "s7": "phillips"
+  }
 }

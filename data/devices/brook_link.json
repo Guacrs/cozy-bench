@@ -4,11 +4,39 @@
   "name": "Brook Link",
   "kind": "capture",
   "flavor": "A little bridge that carried living-room matches onto a second screen.",
-  "palette": {"body": "6f8f9a", "accent": "f0d7a8", "screen": "243038", "ink": "1e282c"},
-  "screws": ["s0", "s1", "s2", "s3"],
-  "grime": ["g0", "g1", "g2"],
-  "parts": [
-    {"id": "port_board", "name": "Port Board", "slot": "slot_a"}
+  "palette": {
+    "body": "6f8f9a",
+    "accent": "f0d7a8",
+    "screen": "243038",
+    "ink": "1e282c"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5"
   ],
-  "sticker": {"id": "brook_seal", "name": "Brook Seal", "slot": "slot_sticker"}
+  "grime": [
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "port_board",
+      "name": "Port Board",
+      "slot": "slot_a"
+    }
+  ],
+  "sticker": {
+    "id": "brook_seal",
+    "name": "Brook Seal",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "healthy": {
+    "id": "signal_chip",
+    "name": "Signal Chip",
+    "slot": "slot_b"
+  }
 }
