@@ -24,32 +24,19 @@
   ],
   "clean_parts": [
     {
-      "id": "lens",
-      "name": "Lens",
+      "id": "back_cover",
+      "name": "Back Cover",
+      "tool": "sponge",
+      "shape": "cover",
+      "clean": "c56b54"
+    },
+    {
+      "id": "board",
+      "name": "Board",
       "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "shell_l",
-      "name": "Left Shell",
-      "tool": "sponge",
-      "shape": "shell",
-      "clean": "e07a5f"
-    },
-    {
-      "id": "shell_r",
-      "name": "Right Shell",
-      "tool": "sponge",
-      "shape": "shell",
-      "clean": "e07a5f"
-    },
-    {
-      "id": "plate",
-      "name": "Back Plate",
-      "tool": "sponge",
-      "shape": "panel",
-      "clean": "e07a5f"
+      "shape": "board",
+      "clean": "2f6b4f",
+      "on_gadget": true
     }
   ],
   "parts": [
@@ -153,8 +140,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 248,
-        "y": 678,
+        "x": 434,
+        "y": 630,
         "w": 76,
         "h": 76
       }
@@ -166,8 +153,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 328,
-        "y": 678,
+        "x": 514,
+        "y": 630,
         "w": 76,
         "h": 76
       }
@@ -179,8 +166,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 248,
-        "y": 758,
+        "x": 434,
+        "y": 710,
         "w": 76,
         "h": 76
       }
@@ -192,62 +179,24 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 328,
-        "y": 758,
+        "x": 514,
+        "y": 710,
         "w": 76,
         "h": 76
       }
     },
     {
-      "id": "shell_l",
-      "name": "Left Shell",
-      "shape": "shell",
+      "id": "back_cover",
+      "name": "Back Cover",
+      "shape": "cover",
       "role": "panel",
-      "color": "e07a5f",
+      "color": "c56b54",
+      "model_piece": "cover",
       "slot": {
-        "x": 18,
-        "y": 150,
-        "w": 140,
-        "h": 270
-      }
-    },
-    {
-      "id": "shell_r",
-      "name": "Right Shell",
-      "shape": "shell",
-      "role": "panel",
-      "color": "e07a5f",
-      "slot": {
-        "x": 564,
-        "y": 150,
-        "w": 136,
-        "h": 270
-      }
-    },
-    {
-      "id": "plate",
-      "name": "Back Plate",
-      "shape": "panel",
-      "role": "panel",
-      "color": "e07a5f",
-      "slot": {
-        "x": 400,
-        "y": 468,
-        "w": 180,
-        "h": 160
-      }
-    },
-    {
-      "id": "lens",
-      "name": "Lens",
-      "shape": "lens",
-      "role": "panel",
-      "color": "c9d6ee",
-      "slot": {
-        "x": 18,
-        "y": 448,
-        "w": 360,
-        "h": 190
+        "x": 40,
+        "y": 628,
+        "w": 300,
+        "h": 176
       }
     }
   ]

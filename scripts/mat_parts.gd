@@ -6,7 +6,7 @@ extends RefCounted
 const Paint = preload("res://scripts/paint.gd")
 
 const ROLES := ["screw", "panel", "face", "battery", "ribbon", "shield"]
-const SHAPES := ["screw", "shell", "panel", "door", "ring", "lens", "board", "button", "battery", "glass", "ribbon"]
+const SHAPES := ["screw", "shell", "panel", "door", "cover", "ring", "lens", "board", "button", "battery", "glass", "ribbon"]
 const MAT := Rect2(16, 136, 688, 920)
 
 
@@ -113,7 +113,47 @@ static func panel_ids(device: Dictionary) -> Array:
 	return out
 
 
-static func draw_part(ci: CanvasItem, rect: Rect2, part: Dictionary, alpha: float) -> void:
+## The piece at its natural proportions, centred in a box: a back cover stays
+## wide and short, a lens stays round.
+static func fit(rect: Rect2, part: Dictionary) -> Rect2:
+	var natural := rect_of(part).size
+	if natural.x < 4.0 or natural.y < 4.0:
+		return rect
+	var k := minf(rect.size.x / natural.x, rect.size.y / natural.y)
+	var size := natural * k
+	return Rect2(rect.get_center() - size * 0.5, size)
+
+
+static func draw_part(ci: CanvasItem, rect: Rect2, part: Dictionary, alpha: float, dirt: float = 0.0) -> void:
+	_draw_part(ci, rect, part, alpha)
+	if dirt > 0.0 and alpha >= 0.6:
+		draw_grime(ci, rect, str(part.get("shape", "panel")), dirt, str(part.get("id", "")).hash())
+
+
+## Speckled dust and smudges over a piece that hasn't been cleaned yet.
+static func draw_grime(ci: CanvasItem, rect: Rect2, shape: String, amount: float, seed_value: int) -> void:
+	var round := shape in ["lens", "ring", "button", "screw"]
+	var center := rect.get_center()
+	var reach := rect.size * 0.42
+	var blot := Color(0.38, 0.29, 0.18, 0.55 * amount)
+	for i in 14:
+		var u := Paint.hash01(seed_value + i * 13) * 2.0 - 1.0
+		var v := Paint.hash01(seed_value + i * 29) * 2.0 - 1.0
+		var at := center + Vector2(u * reach.x, v * reach.y)
+		if round and at.distance_to(center) > minf(rect.size.x, rect.size.y) * 0.4:
+			continue
+		var r := minf(rect.size.x, rect.size.y) * (0.06 + 0.08 * Paint.hash01(seed_value + i * 7))
+		ci.draw_circle(at, r, blot)
+	for i in 26:
+		var u := Paint.hash01(seed_value + i * 41) * 2.0 - 1.0
+		var v := Paint.hash01(seed_value + i * 53) * 2.0 - 1.0
+		var at := center + Vector2(u * reach.x * 1.05, v * reach.y * 1.05)
+		if round and at.distance_to(center) > minf(rect.size.x, rect.size.y) * 0.44:
+			continue
+		ci.draw_circle(at, 1.5 + 2.0 * Paint.hash01(seed_value + i), Color(0.26, 0.2, 0.13, 0.7 * amount))
+
+
+static func _draw_part(ci: CanvasItem, rect: Rect2, part: Dictionary, alpha: float) -> void:
 	if rect.size.x < 4.0 or part.is_empty():
 		return
 	var shape := str(part.get("shape", "panel"))
@@ -149,6 +189,8 @@ static func draw_part(ci: CanvasItem, rect: Rect2, part: Dictionary, alpha: floa
 			_ribbon(ci, rect, col)
 		"shell":
 			_housing(ci, rect, col, 28.0)
+		"cover":
+			_cover(ci, rect, col)
 		"door":
 			_housing(ci, rect, col, 16.0)
 			ci.draw_rect(Rect2(rect.end.x - 18.0, center.y - 8.0, 10.0, 16.0), col.darkened(0.35))
@@ -238,3 +280,27 @@ static func _ribbon(ci: CanvasItem, rect: Rect2, col: Color) -> void:
 		var y := band.position.y + 4.0 + i * (band.size.y - 8.0) / 3.0
 		ci.draw_line(Vector2(band.position.x + 6.0, y), Vector2(band.end.x - 6.0, y), Color(0.45, 0.28, 0.1, 0.45), 1.5, true)
 	Paint.round_rect(ci, Rect2(rect.position + Vector2(rect.size.x * 0.2, 8), Vector2(rect.size.x * 0.6, 16)), 4, Color("3a3a3e"), Color("26262a"))
+
+
+## A gadget's back cover as it looks off the gadget, matching the 3D model:
+## a darker inset panel, vent slots upper-left and a hole for each screw.
+static func _cover(ci: CanvasItem, rect: Rect2, col: Color) -> void:
+	var radius := minf(rect.size.x, rect.size.y) * 0.14
+	Paint.soft_shadow(ci, rect, radius, Vector2(0, 8), 10, 0.3)
+	Paint.round_rect(ci, rect, radius, col.lightened(0.06), col.darkened(0.14))
+	Paint.round_outline(ci, rect, radius, col.darkened(0.42), 3.0)
+	# Seen from the back, as it sits on the model: inset panel low and centred,
+	# vents upper-left.
+	var inset := Rect2(rect.position + Vector2(rect.size.x * 0.2, rect.size.y * 0.4), Vector2(rect.size.x * 0.6, rect.size.y * 0.4))
+	Paint.round_rect(ci, inset, radius * 0.5, col.darkened(0.12), col.darkened(0.2))
+	Paint.round_outline(ci, inset, radius * 0.5, col.darkened(0.32), 2.0)
+	for i in 4:
+		var y := rect.position.y + rect.size.y * (0.25 + i * 0.04)
+		var x0 := rect.position.x + rect.size.x * 0.226
+		ci.draw_line(Vector2(x0, y), Vector2(x0 + rect.size.x * 0.148, y), col.darkened(0.4), maxf(2.0, rect.size.y * 0.02), true)
+	var hole := maxf(3.0, minf(rect.size.x, rect.size.y) * 0.035)
+	for at in [Vector2(0.1, 0.15), Vector2(0.9, 0.15), Vector2(0.5, 0.85)]:
+		var p: Vector2 = rect.position + Vector2(at.x * rect.size.x, at.y * rect.size.y)
+		ci.draw_circle(p, hole + 2.0, col.darkened(0.25))
+		ci.draw_circle(p, hole, Color(0.12, 0.08, 0.06, 0.85))
+	ci.draw_line(rect.position + Vector2(radius, 6), Vector2(rect.end.x - radius * 2.0, rect.position.y + 6), Color(1, 1, 1, 0.3), 3.0, true)

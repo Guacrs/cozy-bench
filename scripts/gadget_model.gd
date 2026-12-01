@@ -18,6 +18,12 @@ var chips := {}
 var sticker: MeshInstance3D
 var sticker_ring: MeshInstance3D
 var _mats := {}
+const Paint01 = preload("res://scripts/paint.gd")
+## Smudges on the outside of the back cover, gone once it has been cleaned.
+var cover_dirt: Array = []
+## True when the cover leaves the model for its own spot on the mat: then it
+## vanishes at once and the mat piece carries on, so there is only ever one.
+var cover_to_mat := false
 
 
 func build(p_device: Dictionary) -> void:
@@ -27,7 +33,12 @@ func build(p_device: Dictionary) -> void:
 	grime.clear()
 	chips.clear()
 	cover_t = 0.0
+	cover_dirt.clear()
 	device = p_device
+	cover_to_mat = false
+	for part in device.get("mat_parts", []):
+		if part is Dictionary and str(part.get("model_piece", "")) == "cover":
+			cover_to_mat = true
 	size = Bench3D.size_of(device)
 	var pal: Dictionary = device.get("palette", {})
 	var body := Color.html(str(pal.get("body", "e07a5f")))
@@ -99,6 +110,12 @@ func build(p_device: Dictionary) -> void:
 	_box(cover, Vector3(size.x * 0.6, size.y * 0.4, 0.01), Vector3(0, -size.y * 0.1, -cover_depth * 0.5 - 0.005), body.darkened(0.2))
 	for i in 4:
 		_box(cover, Vector3(0.5, 0.04, 0.01), Vector3(size.x * 0.2, size.y * 0.25 - i * 0.08, -cover_depth * 0.5 - 0.006), body.darkened(0.3))
+	for part in device.get("clean_parts", []):
+		if part is Dictionary and str(part.get("id", "")) == "back_cover":
+			for k in 7:
+				var at := Vector3((Paint01.hash01(k * 13) - 0.5) * size.x * 0.8, (Paint01.hash01(k * 29) - 0.5) * size.y * 0.75, -cover_depth * 0.5 - 0.008)
+				var r := 0.08 + 0.1 * Paint01.hash01(k * 7)
+				cover_dirt.append(_cyl(cover, r, 0.004, at, Color(0.5, 0.4, 0.28), Vector3.FORWARD))
 
 	for raw in device.get("screws", []):
 		var sid := str(raw)
@@ -128,7 +145,13 @@ func build(p_device: Dictionary) -> void:
 ## screw has turned (radians); seated lists screws set back in their holes.
 func sync(session, twist: Dictionary, seated: Dictionary, dirt: Dictionary, readings: Dictionary, sticker_loose: bool, delta: float, needed_turn: float) -> void:
 	var opened: bool = session.shell_open and not session.shell_closed
-	cover_t = move_toward(cover_t, 1.0 if opened else 0.0, delta * 2.6)
+	if cover_to_mat:
+		cover_t = 1.0 if opened else 0.0
+	else:
+		cover_t = move_toward(cover_t, 1.0 if opened else 0.0, delta * 2.6)
+	var cover_clean: bool = session.grime_done.get("back_cover", false)
+	for smudge in cover_dirt:
+		smudge.visible = not cover_clean
 	var e := cover_t * cover_t * (3.0 - 2.0 * cover_t)
 	var base_z: float = Bench3D.board_z(device) - (size.z * 0.5 + Bench3D.board_z(device)) * 0.5 - 0.005
 	cover.position = Vector3(size.x * 1.25 * e, size.y * 0.15 * sin(e * PI), base_z - 0.9 * sin(e * PI * 0.5))

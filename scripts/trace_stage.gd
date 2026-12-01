@@ -55,7 +55,7 @@ func take_finished() -> bool:
 	return done
 
 
-func draw(canvas: CanvasItem, session, _now: float) -> void:
+func draw(canvas: CanvasItem, session, _now: float, dragging: bool = false) -> void:
 	canvas.draw_rect(BOARD, Color("1e6b45"))
 	for i in 9:
 		var y := 220.0 + float(i) * 78.0
@@ -65,9 +65,15 @@ func draw(canvas: CanvasItem, session, _now: float) -> void:
 		var a: Vector2 = session.trace_joint(str(lines[i][0]))
 		var b: Vector2 = session.trace_joint(str(lines[i][1]))
 		var done: bool = session.lines_done.get(str(i), false)
-		var col := Color("f2cc8f") if done else Color("d7f5e3")
-		canvas.draw_line(a, b, Color(0, 0, 0, 0.25), 18.0, true)
-		canvas.draw_line(a, b, col, 10.0, true)
+		if done:
+			# Finished: a bright silver solder trace with a little shine.
+			canvas.draw_line(a, b, Color(0, 0, 0, 0.28), 16.0, true)
+			canvas.draw_line(a, b, Color("cfd6da"), 11.0, true)
+			canvas.draw_line(a + Vector2(-1, -2), b + Vector2(-1, -2), Color(1, 1, 1, 0.6), 3.0, true)
+		else:
+			# Still to do: a faint copper path with a moving dashed guide.
+			canvas.draw_line(a, b, Color(0.72, 0.45, 0.22, 0.35), 12.0, true)
+			Paint.dashed_line(canvas, a, b, Color("f2b950"), 4.0, 14.0, 10.0, -_now * 30.0)
 	var joints: Dictionary = session.trace_joints()
 	for id in joints.keys():
 		var at: Vector2 = session.trace_joint(str(id))
@@ -79,6 +85,8 @@ func draw(canvas: CanvasItem, session, _now: float) -> void:
 	Paint.text_center(canvas, HEADER, "%d %s left" % [left, word], 34, Color("f6ebd7"), true)
 	Paint.round_rect(canvas, SKIP, 18, Color("f6ebd7"), Color("e7d3b0"))
 	Paint.text_center(canvas, SKIP, "Skip", 30, Color("3a2e26"), true)
+	if not dragging:
+		_draw_resting_iron(canvas)
 	Paint.round_rect(canvas, HEAT, 14, Color(0, 0, 0, 0.28), Color(0, 0, 0, 0.28))
 	var fill := HEAT
 	fill.size.x = maxf(16.0, HEAT.size.x * heat)
@@ -133,3 +141,19 @@ func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
 		return point.distance_to(a)
 	var t := clampf((point - a).dot(span) / length_sq, 0.0, 1.0)
 	return point.distance_to(a + span * t)
+
+
+## The iron waits in its stand at the bottom of the board, tip glowing, so
+## it's clear what to pick up. Touching the board picks it up.
+func _draw_resting_iron(canvas: CanvasItem) -> void:
+	var base := Vector2(560, 920)
+	Paint.round_rect(canvas, Rect2(base + Vector2(-70, 6), Vector2(150, 22)), 10, Color("3a3a3e"), Color("26262a"))
+	canvas.draw_arc(base + Vector2(-20, 0), 16, PI, TAU, 12, Color("9aa3aa"), 4.0, true)
+	var tip := base + Vector2(-96, -58)
+	var grip_a := base + Vector2(60, 4)
+	var grip_b := base + Vector2(4, -26)
+	canvas.draw_line(grip_a, grip_b, Color("e07a5f"), 16.0, true)
+	canvas.draw_line(grip_b, tip, Color("cfc8be"), 5.0, true)
+	Paint.glow(canvas, tip, 22, Color(1.0, 0.6, 0.2, 0.55))
+	canvas.draw_circle(tip, 4.0, Color("ffb347"))
+	canvas.draw_polyline(PackedVector2Array([grip_a, grip_a + Vector2(30, 10), grip_a + Vector2(70, 4)]), Color("26262a"), 3.0, true)
