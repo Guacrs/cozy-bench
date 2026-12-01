@@ -7,6 +7,7 @@ const DeviceArt = preload("res://scripts/device_art.gd")
 
 var device: Dictionary = {}
 var repaired := false
+var stars := 0
 var t := 0.0
 
 
@@ -30,7 +31,13 @@ func _draw() -> void:
 	if repaired:
 		Paint.glow(self, r.get_center(), r.size.x * 0.5, Color(1, 0.85, 0.5, 0.35))
 	DeviceArt.draw_thumb(self, device, r.grow(-6), repaired, t)
-	var tag := Rect2(Vector2(10, 10), Vector2(118 if not repaired else 84, 28))
+	var tag := Rect2(Vector2(10, 10), Vector2(118 if not repaired else 150, 28))
 	var tag_color := Color("6e8b74") if repaired else Color("e07a5f")
 	Paint.round_rect(self, tag, 14, tag_color.lightened(0.1), tag_color)
-	Paint.text_center(self, tag, "Fixed" if repaired else "Needs fixing", 15, Color("f6ebd7"), true)
+	if not repaired:
+		Paint.text_center(self, tag, "Needs fixing", 15, Color("f6ebd7"), true)
+		return
+	Paint.text_left(self, tag.position + Vector2(12, 20), "Fixed", 15, Color("f6ebd7"), -1, true)
+	for i in 3:
+		var c := tag.position + Vector2(78 + i * 23, 14)
+		draw_colored_polygon(Paint.star_points(c, 10, 4.5, 5), Color("f2b950") if i < stars else Color(1, 1, 1, 0.3))

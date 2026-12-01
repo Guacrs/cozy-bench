@@ -11,6 +11,7 @@ const EXPECTED_STEPS := [
 	"unscrew",
 	"open_shell",
 	"clean",
+	"diagnose",
 	"swap_parts",
 	"place_sticker",
 	"close_shell",
@@ -34,7 +35,7 @@ func run() -> int:
 	var steps: Array = DataBank.load_action_steps()
 	var layout: Dictionary = DataBank.load_layout()
 	var devices: Array = DataBank.load_devices()
-	_expect(steps == EXPECTED_STEPS, "shared action set is unscrew through power-on")
+	_expect(steps == EXPECTED_STEPS, "shared action set is unscrew through power-on, with a test step")
 	_expect(devices.size() == 6, "catalog has 6 devices, found %d" % devices.size())
 	var names := {}
 	var ids := {}
@@ -50,6 +51,8 @@ func run() -> int:
 	_repair_device(_synthetic(true), layout, steps, true)
 	_soft_locks(devices[0], layout, steps)
 	_soft_locks(devices[2], layout, steps)
+	_tools_and_faults(devices, steps)
+	_variety(devices)
 	_geometry(layout)
 	_billing()
 	_progress()
@@ -79,7 +82,7 @@ func _repair_device(device: Dictionary, layout: Dictionary, steps: Array, synthe
 		if not _targets_ok(device, layout, session, "%s step %d" % [label, guard]):
 			return
 		var hint: Dictionary = session.hint()
-		if not RepairBoard.apply(session, str(hint.get("target", ""))):
+		if not RepairBoard.apply_hint(session):
 			_expect(false, "%s hint %s did not advance the repair" % [label, str(hint.get("target", ""))])
 			return
 	_expect(session.is_complete() and session.powered, "%s full repair reaches power-on" % label)
@@ -114,10 +117,78 @@ func _soft_locks(device: Dictionary, layout: Dictionary, steps: Array) -> void:
 	var guard := 0
 	while not session.is_complete() and guard < 48:
 		guard += 1
-		if not RepairBoard.apply(session, str(session.hint().get("target", ""))):
+		if not RepairBoard.apply_hint(session):
 			_expect(false, "%s could not finish after a reset" % label)
 			return
 	_expect(session.is_complete(), "%s still powers on after misses and a reset" % label)
+
+
+func _tools_and_faults(devices: Array, steps: Array) -> void:
+	var mixed: Dictionary = {}
+	var decoy: Dictionary = {}
+	for device in devices:
+		if not device.get("screw_heads", {}).is_empty():
+			mixed = device
+		if device.has("healthy") and decoy.is_empty():
+			decoy = device
+	_expect(not mixed.is_empty(), "at least one gadget mixes Phillips and Torx screws")
+	_expect(not decoy.is_empty(), "at least one gadget hides its fault next to a healthy part")
+	if mixed.is_empty() or decoy.is_empty():
+		return
+
+	# Wrong driver is refused; the right one works.
+	var s = RepairSession.new(mixed, steps)
+	var odd := str(mixed["screw_heads"].keys()[0])
+	var odd_head: String = s.screw_head(odd)
+	var other_head := "phillips" if odd_head == "torx" else "torx"
+	s.pick_tool(other_head)
+	_expect(not s.unscrew(odd), "%s screw %s refuses the %s driver" % [mixed["id"], odd, other_head])
+	s.pick_tool(odd_head)
+	_expect(s.unscrew(odd), "%s screw %s turns with the %s driver" % [mixed["id"], odd, odd_head])
+	_expect(not s.pick_tool("hammer"), "there is no hammer on a cozy bench")
+
+	# Lid needs the pry tool; probe needs the tester.
+	var d = RepairSession.new(decoy, steps)
+	_expect(_until(d, "open_shell"), "%s reaches the lid" % decoy["id"])
+	d.pick_tool("hand")
+	_expect(not d.open_shell(), "%s lid stays shut without the pry tool" % decoy["id"])
+	d.pick_tool("pry")
+	_expect(d.open_shell(), "%s lid pries open" % decoy["id"])
+	_expect(_until(d, "diagnose"), "%s reaches the test step" % decoy["id"])
+	var healthy_slot := str(decoy["healthy"]["slot"])
+	var faulty_slot := str(decoy["parts"][0]["slot"])
+	d.pick_tool("hand")
+	_expect(d.probe(faulty_slot) == "", "%s cannot test a part by hand" % decoy["id"])
+	d.pick_tool("probe")
+	_expect(d.probe(faulty_slot) == "dead", "%s tester reads the broken part as dead" % decoy["id"])
+	_expect(d.current_step() == "diagnose", "%s still needs the other part tested" % decoy["id"])
+	_expect(d.probe(healthy_slot) == "ok", "%s tester reads the healthy part as fine" % decoy["id"])
+	_expect(d.current_step() == "swap_parts", "%s moves on once every part is tested" % decoy["id"])
+	_expect(not d.remove_broken(str(decoy["healthy"]["id"])), "%s healthy part cannot be pulled" % decoy["id"])
+
+	# Stars: three for a clean run, one off for Hint, one off for three slips, never below one.
+	var st = RepairSession.new(decoy, steps)
+	_expect(st.stars() == 3, "a clean repair earns three stars")
+	st.note_hint()
+	_expect(st.stars() == 2, "using Hint costs one star")
+	st.note_slip()
+	st.note_slip()
+	_expect(st.stars() == 2, "two slips are free")
+	st.note_slip()
+	_expect(st.stars() == 1, "three slips cost a star")
+	for i in 10:
+		st.note_slip()
+	_expect(st.stars() == 1, "a repair never earns fewer than one star")
+
+
+func _variety(devices: Array) -> void:
+	var counts := {}
+	var heads := {}
+	for device in devices:
+		counts[device.get("screws", []).size()] = true
+		heads[str(device.get("screw_head", "phillips"))] = true
+	_expect(counts.size() >= 4, "gadgets use at least four different screw counts")
+	_expect(heads.size() == 2, "gadgets use both Phillips and Torx heads")
 
 
 func _targets_ok(device: Dictionary, layout: Dictionary, session, label: String) -> bool:
@@ -148,7 +219,7 @@ func _until(session, step: String) -> bool:
 	var guard := 0
 	while session.current_step() != step and not session.is_complete() and guard < 48:
 		guard += 1
-		if not RepairBoard.apply(session, str(session.hint().get("target", ""))):
+		if not RepairBoard.apply_hint(session):
 			return false
 	return session.current_step() == step
 
@@ -189,7 +260,8 @@ func _progress() -> void:
 	store.path = path
 	store.load_data()
 	_expect(not store.is_complete("lumen_pocket"), "a fresh save has no completed gadgets")
-	store.mark_complete("lumen_pocket")
+	store.mark_complete("lumen_pocket", 2)
+	store.mark_complete("lumen_pocket", 1)
 	store.muted = true
 	store.intro_seen = true
 	store.save_data()
@@ -200,6 +272,7 @@ func _progress() -> void:
 	_expect(not loaded.is_complete("nook_pad"), "autosave does not mark every gadget repaired")
 	_expect(loaded.muted, "settings are saved with progress")
 	_expect(loaded.intro_seen, "the how-to card is only shown once")
+	_expect(loaded.stars_for("lumen_pocket") == 2, "best stars are saved and a worse replay keeps them")
 	_expect(not FileAccess.file_exists(path + ".tmp"), "saving leaves no temporary file behind")
 	_expect(ProjectSettings.get_setting("application/config/quit_on_go_back") == false, "Android Back steps back a screen instead of quitting")
 	store.free()
