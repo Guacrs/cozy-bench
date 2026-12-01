@@ -6,7 +6,7 @@ Godot **4.7.2**, GDScript, package `com.guacrs.cozybench`.
 
 ## Why it looks and plays this way
 
-The bench is **landscape** (the project setting is sensor landscape, so either long edge can sit on the table). The gadget stays on the left and the parts tray on the right, with large hit areas that do not stack on top of each other. On a wide phone such as a Galaxy S23 Ultra, 16:9 art is letterboxed and the front camera sits in that side margin instead of on a screw.
+The bench is **portrait** (720×1280, letterboxed on taller phones). A blue cutting mat fills the middle of the screen with the gadget on top. Removed and waiting parts sit on faint outlined spots on the mat below it, with a screw dish and a little bin for old parts. The tools are in a row along the bottom, and a sticky note in the top right counts progress ("Take apart 3/7"). Hit areas are large and never stack on top of each other.
 
 The renderer is **Compatibility** (OpenGL ES 3.0 / OpenGL 3.3). This is a 2.5D canvas of chunky shapes, so Vulkan’s clustered lighting would not change the picture, and GLES 3 is the steadier path on mid-range and high-end Adreno phones. The floor is Android SDK 26, which is above the Godot library minimum of 24.
 
@@ -16,7 +16,7 @@ Art and the little clicks are drawn and synthesized in the project. There are no
 
 1. **Play** opens the day picker. Each day brings 2 or 3 gadgets; the next day opens once today's are all fixed. Day 1 starts with an easy tutorial gadget.
 2. Every gadget arrives with a short **note from its owner** and what's wrong in their words. After power-on there is a **thank-you card** with a tiny animated scene of the gadget back in use.
-3. Tools hang in the **rack** on the left: Phillips (+) and Torx (star) drivers, a pry tool, a tester, and two tools from the Workshop: a **soldering iron** and a **suction cup**. Each screw needs the driver that fits its head.
+3. Tools sit in a **row along the bottom**: Phillips (+) and Torx (star) drivers, a pry tool, a tester, and two tools from the Workshop: a **soldering iron** and a **suction cup**. Each screw needs the driver that fits its head.
 4. Repairs follow one shared order, done with real hand motions. Gadgets only use the layers they have:
    - **Twist** screws out by circling a finger around each one: counterclockwise to loosen, clockwise to tighten (lefty-loosey, righty-tighty). Turning the wrong way does nothing and just reminds you which way.
    - **Lift** cracked glass or a button plate: hold the suction cup on it, then pull.
@@ -27,7 +27,7 @@ Art and the little clicks are drawn and synthesized in the project. There are no
    - Press the badge on, then put everything back **in order**: shield, ribbons, battery, lid, screws, new glass. Reaching for something out of order only shows a gentle note.
    - Press and **hold** Power.
    - **3D bench (Lumen Pocket, the tutorial gadget):** the gadget is a real 3D object. Drag anywhere on it to turn it over. Screws hide on the back and the bottom edge, and you can only touch a piece once its side faces you. If you're looking at the wrong side, the card says **TURN** and an arrow shows which way to drag.
-5. There's no prompt on every step. The strip at the bottom only shows the row of steps. If you pause (a couple of seconds on the first gadget, longer after that), slip, or press **Hint**, it grows into a card that says what to do, and a ring and a fingertip show the move.
+5. There's no prompt on every step. The **sticky note** at the top right shows the gadget, which part of the job you're on (Take apart, Clean, Fix, Put back, Power on) and a counter. Words only appear under the tools if you pause (a couple of seconds on the first gadget, longer after that), slip, or press **Hint**, and then a ring and a fingertip show the move. On the 3D bench the gadget turns back to its front by itself once it's put back together.
 6. Each repair earns 1 to 3 stars (one off for Hint, one off for three or more slips) and **coins**: more for a first fix and for more stars, and a few for every replay. Nothing can break, fall off the bench, or fail.
 7. After power-on you can **polish** the gadget (optional): wipe off fingerprints, pick a paint color, press on stickers. A before/after card follows, and the new look is saved. **Skip**, **Done** and **Back** all carry on at once.
 8. The **Workshop** sells tools that unlock new repair types (the iron for solder joints, the suction cup for cracked fronts) and bench treats: lamps, plants, cutting mats, a mug, a radio, a sleepy cat, and string lights. They show up in the workshop behind the menus, and the mat and lamp also on the repair bench. Gadgets that need a tool you haven't bought say so on their card; replays always pay, so you can never get stuck.
