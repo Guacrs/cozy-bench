@@ -21,6 +21,50 @@
     "g0",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "deck",
+      "name": "Deck",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "9cc5a1"
+    },
+    {
+      "id": "plate",
+      "name": "Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f6ebd7"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "rail",
+      "name": "Rail",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f6ebd7"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "lip",
+      "name": "Lip",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f6ebd7"
+    }
+  ],
   "parts": [
     {
       "id": "key_row",

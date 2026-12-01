@@ -7,6 +7,8 @@ extends RefCounted
 
 const Reach = preload("res://scripts/reach.gd")
 const RepairBoard = preload("res://scripts/repair_board.gd")
+const CleanStage = preload("res://scripts/clean_stage.gd")
+const TraceStage = preload("res://scripts/trace_stage.gd")
 
 var v
 var L: Dictionary
@@ -39,6 +41,7 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		v.celebrating = false
 		v.overlay.visible = false
 	_gentle_notes(main, devices)
+	_clean_notes(main, devices)
 	return failures
 
 
@@ -207,11 +210,10 @@ func _touch(target: String, step: String) -> void:
 			_drag(c, c + Vector2(0, -60))
 		else:
 			_tap(c)
-	elif target.begins_with("grime_"):
-		_btn(c + Vector2(-30, 0), true)
-		for i in 14:
-			_move(c + Vector2(30 if i % 2 == 0 else -30, 0))
-		_btn(c, false)
+	elif step == "clean" or target.begins_with("grime_"):
+		_scrub_closeup()
+	elif target.begins_with("line_"):
+		_trace_line(target)
 	elif target.begins_with("probe_") or target.begins_with("turn_"):
 		_tap(c)
 	elif target.begins_with("seat_"):
@@ -232,6 +234,81 @@ func _touch(target: String, step: String) -> void:
 		_hold(c, 0.8)
 
 
+func _scrub_closeup() -> void:
+	var rect := CleanStage.PART
+	var top := rect.position.y + 8.0
+	var bot := rect.end.y - 8.0
+	var left := rect.position.x + 8.0
+	var right := rect.end.x - 8.0
+	_btn(Vector2(left, top), true)
+	for row in 8:
+		var y := top + (bot - top) * float(row) / 7.0
+		var from_x := left if row % 2 == 0 else right
+		var to_x := right if row % 2 == 0 else left
+		for k in 6:
+			_move(Vector2(lerpf(from_x, to_x, float(k) / 5.0), y))
+	_btn(Vector2(right, bot), false)
+
+
+func _trace_line(target: String) -> void:
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var found := false
+	for piece in RepairBoard.targets_for(v.device, L, v.session):
+		if str(piece["id"]) == target:
+			a = piece["a"]
+			b = piece["b"]
+			found = true
+	if not found:
+		return
+	_btn(a, true)
+	for k in 12:
+		_move(a.lerp(b, float(k) / 11.0))
+	_btn(b, false)
+
+
+func _clean_notes(main: Node, devices: Array) -> void:
+	var sample: Dictionary = {}
+	var soldered: Dictionary = {}
+	for device in devices:
+		if device.get("model", null) is Dictionary:
+			continue
+		if sample.is_empty():
+			sample = device
+		if soldered.is_empty() and not device.get("solder", []).is_empty():
+			soldered = device
+	if sample.is_empty():
+		return
+	main._open_device(sample)
+	v = main.repair
+	if v.arrival.visible:
+		v._dismiss_arrival()
+	var s = v.session
+	while s.current_step() != "clean" and not s.is_complete():
+		RepairBoard.apply_hint(s)
+	var need: String = s.tool_for_step()
+	var wrong := "spray" if need == "sponge" else "sponge"
+	_tap(_c("tools", wrong))
+	var before: Dictionary = s.grime_done.duplicate()
+	_btn(CleanStage.PART.get_center(), true)
+	_move(CleanStage.PART.get_center() + Vector2(120, 0))
+	_btn(CleanStage.PART.get_center(), false)
+	_expect(s.grime_done == before and s.slips == 0, "the wrong cleaner only leaves a note")
+	_expect(v.toast_text.find("wants") >= 0, "the note names the cleaner the piece wants (%s)" % v.toast_text)
+	if soldered.is_empty():
+		return
+	main._open_device(soldered)
+	v = main.repair
+	if v.arrival.visible:
+		v._dismiss_arrival()
+	s = v.session
+	while s.current_step() != "solder" and not s.is_complete():
+		RepairBoard.apply_hint(s)
+	var slips: int = s.slips
+	_tap(TraceStage.SKIP.get_center())
+	_expect(s.current_step() != "solder" and s.slips == slips, "Skip finishes the board for free and nothing blocks it")
+
+
 func _target_rect(target: String) -> Rect2:
 	for t in RepairBoard.targets_for(v.device, L, v.session):
 		if str(t["id"]) == target:
@@ -241,7 +318,7 @@ func _target_rect(target: String) -> Rect2:
 
 func _snapshot() -> String:
 	var s = v.session
-	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.tested,
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.lines_done, s.tested,
 		s.broken_out, s.installed, s.loose, s.joints, s.face_out, s.face_in, s.battery_out, s.battery_in,
 		s.ribbons_open, s.ribbons_shut, s.shield_off, s.shield_back, s.sticker_on, s.powered, v.seated, v.sticker_loose])
 

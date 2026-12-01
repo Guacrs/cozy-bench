@@ -26,6 +26,50 @@
     "g1",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "shell",
+      "name": "Shell",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "8fbf8f"
+    },
+    {
+      "id": "plate",
+      "name": "Back Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f3e1c7"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "bezel",
+      "name": "Bezel",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f3e1c7"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "grip",
+      "name": "Grip",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f3e1c7"
+    }
+  ],
   "parts": [
     {
       "id": "rumble_weight",
@@ -69,6 +113,68 @@
     "j0",
     "j1"
   ],
+  "traces": {
+    "joints": {
+      "a": [
+        110,
+        310
+      ],
+      "b": [
+        310,
+        310
+      ],
+      "c": [
+        510,
+        310
+      ],
+      "d": [
+        170,
+        510
+      ],
+      "e": [
+        370,
+        510
+      ],
+      "f": [
+        570,
+        510
+      ],
+      "g": [
+        250,
+        730
+      ],
+      "h": [
+        470,
+        730
+      ]
+    },
+    "lines": [
+      [
+        "b",
+        "e"
+      ],
+      [
+        "c",
+        "f"
+      ],
+      [
+        "d",
+        "g"
+      ],
+      [
+        "e",
+        "h"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "a",
+        "b"
+      ]
+    ]
+  },
   "owner": {
     "name": "Fennel",
     "color": "9a7b4f",

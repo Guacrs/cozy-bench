@@ -7,6 +7,7 @@ extends RefCounted
 ## dragging and holding are all done with real input events.
 
 const Reach = preload("res://scripts/reach.gd")
+const CleanStage = preload("res://scripts/clean_stage.gd")
 const Bench3D = preload("res://scripts/bench3d.gd")
 const View3D = preload("res://scripts/repair_view_3d.gd")
 
@@ -127,6 +128,9 @@ func _play(device: Dictionary) -> String:
 
 
 func _touch(target: String, step: String) -> bool:
+	if step == "clean":
+		_scrub_closeup()
+		return true
 	if target.begins_with("screw_"):
 		var id := target.trim_prefix("screw_")
 		if step == "rescrew" and not v.seated.has(id):
@@ -219,7 +223,7 @@ func _select_tool(name: String) -> void:
 
 func _snapshot() -> String:
 	var s = v.session
-	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.tested,
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.lines_done, s.tested,
 		s.broken_out, s.installed, s.sticker_on, s.powered, v.seated, v.sticker_loose])
 
 
@@ -253,6 +257,22 @@ func _hold(pos: Vector2, seconds: float) -> void:
 	_btn(pos, true)
 	_tick(seconds)
 	_btn(pos, false)
+
+
+func _scrub_closeup() -> void:
+	var rect := CleanStage.PART
+	var top := rect.position.y + 8.0
+	var bot := rect.end.y - 8.0
+	var left := rect.position.x + 8.0
+	var right := rect.end.x - 8.0
+	_btn(Vector2(left, top), true)
+	for row in 8:
+		var y := top + (bot - top) * float(row) / 7.0
+		var from_x := left if row % 2 == 0 else right
+		var to_x := right if row % 2 == 0 else left
+		for k in 6:
+			_move(Vector2(lerpf(from_x, to_x, float(k) / 5.0), y))
+	_btn(Vector2(right, bot), false)
 
 
 func _drag(a: Vector2, b: Vector2) -> void:

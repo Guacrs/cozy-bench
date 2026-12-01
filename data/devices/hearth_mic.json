@@ -21,6 +21,50 @@
     "g1",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "body",
+      "name": "Body",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "c47b5a"
+    },
+    {
+      "id": "grille",
+      "name": "Grille",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f6e7c1"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "ring",
+      "name": "Ring",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f6e7c1"
+    },
+    {
+      "id": "lens",
+      "name": "Lamp Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "base",
+      "name": "Base",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f6e7c1"
+    }
+  ],
   "parts": [
     {
       "id": "capsule",
@@ -49,6 +93,68 @@
   "solder": [
     "j0"
   ],
+  "traces": {
+    "joints": {
+      "a": [
+        142,
+        310
+      ],
+      "b": [
+        342,
+        310
+      ],
+      "c": [
+        542,
+        310
+      ],
+      "d": [
+        202,
+        510
+      ],
+      "e": [
+        402,
+        510
+      ],
+      "f": [
+        602,
+        510
+      ],
+      "g": [
+        282,
+        730
+      ],
+      "h": [
+        502,
+        730
+      ]
+    },
+    "lines": [
+      [
+        "a",
+        "d"
+      ],
+      [
+        "b",
+        "e"
+      ],
+      [
+        "c",
+        "f"
+      ],
+      [
+        "d",
+        "g"
+      ],
+      [
+        "e",
+        "h"
+      ],
+      [
+        "g",
+        "h"
+      ]
+    ]
+  },
   "owner": {
     "name": "Bram",
     "color": "7d9a78",

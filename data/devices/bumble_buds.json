@@ -21,6 +21,50 @@
     "g0",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "shell",
+      "name": "Ear Shell",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "f2b950"
+    },
+    {
+      "id": "cup",
+      "name": "Cup Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "3a2e26"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "band",
+      "name": "Band Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "3a2e26"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "pad",
+      "name": "Pad",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "3a2e26"
+    }
+  ],
   "parts": [
     {
       "id": "left_driver",
@@ -47,6 +91,68 @@
     "j0",
     "j1"
   ],
+  "traces": {
+    "joints": {
+      "a": [
+        110,
+        310
+      ],
+      "b": [
+        310,
+        310
+      ],
+      "c": [
+        510,
+        310
+      ],
+      "d": [
+        170,
+        510
+      ],
+      "e": [
+        370,
+        510
+      ],
+      "f": [
+        570,
+        510
+      ],
+      "g": [
+        250,
+        730
+      ],
+      "h": [
+        470,
+        730
+      ]
+    },
+    "lines": [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "d",
+        "e"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "a",
+        "d"
+      ],
+      [
+        "b",
+        "e"
+      ]
+    ]
+  },
   "owner": {
     "name": "Theo",
     "color": "7d9a78",

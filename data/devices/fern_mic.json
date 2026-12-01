@@ -21,6 +21,50 @@
     "g1",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "body",
+      "name": "Body",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "5e8f56"
+    },
+    {
+      "id": "grille",
+      "name": "Grille",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "e8d3ad"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "ring",
+      "name": "Ring",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "e8d3ad"
+    },
+    {
+      "id": "lens",
+      "name": "Lamp Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "base",
+      "name": "Base",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "e8d3ad"
+    }
+  ],
   "parts": [
     {
       "id": "hum_filter",
@@ -44,6 +88,68 @@
   "solder": [
     "j1"
   ],
+  "traces": {
+    "joints": {
+      "a": [
+        126,
+        310
+      ],
+      "b": [
+        326,
+        310
+      ],
+      "c": [
+        526,
+        310
+      ],
+      "d": [
+        186,
+        510
+      ],
+      "e": [
+        386,
+        510
+      ],
+      "f": [
+        586,
+        510
+      ],
+      "g": [
+        266,
+        730
+      ],
+      "h": [
+        486,
+        730
+      ]
+    },
+    "lines": [
+      [
+        "d",
+        "e"
+      ],
+      [
+        "e",
+        "f"
+      ],
+      [
+        "a",
+        "d"
+      ],
+      [
+        "b",
+        "e"
+      ],
+      [
+        "c",
+        "f"
+      ],
+      [
+        "d",
+        "g"
+      ]
+    ]
+  },
   "owner": {
     "name": "Basil",
     "color": "9a7b4f",

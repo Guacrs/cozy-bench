@@ -24,6 +24,50 @@
     "g1",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "shell",
+      "name": "Shell",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "d4654a"
+    },
+    {
+      "id": "face",
+      "name": "Face Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f2c14e"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "grip",
+      "name": "Grip",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f2c14e"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "cap",
+      "name": "End Cap",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f2c14e"
+    }
+  ],
   "parts": [
     {
       "id": "lever_switch",
@@ -55,6 +99,68 @@
     "j0",
     "j1"
   ],
+  "traces": {
+    "joints": {
+      "a": [
+        118,
+        310
+      ],
+      "b": [
+        318,
+        310
+      ],
+      "c": [
+        518,
+        310
+      ],
+      "d": [
+        178,
+        510
+      ],
+      "e": [
+        378,
+        510
+      ],
+      "f": [
+        578,
+        510
+      ],
+      "g": [
+        258,
+        730
+      ],
+      "h": [
+        478,
+        730
+      ]
+    },
+    "lines": [
+      [
+        "c",
+        "f"
+      ],
+      [
+        "d",
+        "g"
+      ],
+      [
+        "e",
+        "h"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ]
+    ]
+  },
   "owner": {
     "name": "Wren",
     "color": "a9b8e0",

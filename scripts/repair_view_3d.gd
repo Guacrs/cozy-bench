@@ -87,6 +87,8 @@ func _press(point: Vector2) -> void:
 	_end_gesture()
 	gesture_start = point
 	spin_moved = 0.0
+	if _press_job(point):
+		return
 	for name in RACK:
 		if Reach.rect(layout["tools"][name]).has_point(point):
 			if not _tool_owned(name):
@@ -340,6 +342,7 @@ func _draw() -> void:
 		_draw_cloth(pointer)
 	elif pressing and gesture in ["twist", "pry"]:
 		_draw_tool(Rect2(pointer + Vector2(-50, -96), Vector2(100, 80)), session.tool, true)
+	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
