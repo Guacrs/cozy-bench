@@ -9,6 +9,7 @@ const RepairBoard = preload("res://scripts/repair_board.gd")
 const DeviceArt = preload("res://scripts/device_art.gd")
 const AudioFx = preload("res://scripts/audio_fx.gd")
 const Paint = preload("res://scripts/paint.gd")
+const StoryScene = preload("res://scripts/story_scene.gd")
 
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
@@ -56,6 +57,14 @@ var overlay_sub: Label
 var star_row: Control
 var next_button: Button
 var intro: Control
+var arrival: Control
+var arrival_title: Label
+var arrival_note: Label
+var arrival_problem: Label
+var arrival_portrait: Control
+var story: Control
+var thanks_label: Label
+var pending_intro := false
 var shake_offset := Vector2.ZERO
 var celebrating := false
 var pulse := 0.0
@@ -136,6 +145,7 @@ func _ready() -> void:
 	_build_chrome()
 	_build_overlay()
 	_build_intro()
+	_build_arrival()
 
 
 func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
@@ -160,7 +170,15 @@ func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
 	title_label.text = str(device.get("name", ""))
 	visible = true
 	var progress := get_node_or_null("/root/Progress")
-	intro.visible = progress != null and not bool(progress.get("intro_seen"))
+	pending_intro = progress != null and not bool(progress.get("intro_seen"))
+	var owner := StoryScene.owner_of(device)
+	if owner.is_empty():
+		arrival.visible = false
+		intro.visible = pending_intro
+	else:
+		_fill_arrival(owner)
+		arrival.visible = true
+		intro.visible = false
 	# Full pointers until the player has finished one gadget; after that, only when stuck.
 	tutorial = progress == null or progress.completed.is_empty()
 	last_progress = anim_t
@@ -173,6 +191,8 @@ func _process(delta: float) -> void:
 		return
 	anim_t += delta
 	pulse = 0.5 + 0.5 * sin(anim_t * 4.5)
+	if arrival.visible:
+		arrival_portrait.queue_redraw()
 	if pressing and (gesture == "press_badge" or gesture == "hold_power"):
 		hold_time += delta
 		if gesture == "press_badge" and hold_time >= HOLD_BADGE:
@@ -188,11 +208,20 @@ func _now() -> float:
 
 ## Called for Android Back. The how-to card closes first; otherwise leave the bench.
 func go_back() -> void:
+	if arrival.visible:
+		_dismiss_arrival()
+		return
 	if intro.visible:
 		_dismiss_intro()
 		return
 	audio.play("ui")
 	exited.emit()
+
+
+func _dismiss_arrival() -> void:
+	arrival.visible = false
+	intro.visible = pending_intro
+	last_progress = _now()
 
 
 func _dismiss_intro() -> void:
@@ -207,7 +236,7 @@ func _dismiss_intro() -> void:
 # ---------------------------------------------------------------- input
 
 func _gui_input(event: InputEvent) -> void:
-	if session == null or celebrating or overlay.visible or intro.visible:
+	if session == null or celebrating or overlay.visible or intro.visible or arrival.visible:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
@@ -566,6 +595,13 @@ func _celebrate() -> void:
 	confetti.position = body.get_center() + Vector2(0, -40)
 	confetti.restart()
 	overlay_label.text = "%s works again!" % str(device.get("name", "It"))
+	var owner := StoryScene.owner_of(device)
+	story.device = device
+	story.t = 0.0
+	story.visible = not owner.is_empty()
+	thanks_label.visible = not owner.is_empty()
+	if not owner.is_empty():
+		thanks_label.text = "\"%s\"\n— %s" % [str(owner.get("thanks", "")), str(owner.get("name", ""))]
 	overlay_sub.text = _result_text()
 	star_row.set_meta("stars", earned_stars)
 	star_row.queue_redraw()
@@ -1379,14 +1415,26 @@ func _build_overlay() -> void:
 	var parts := _card_shell()
 	overlay = parts[0]
 	var box: VBoxContainer = parts[1]
+	box.add_theme_constant_override("separation", 8)
+	story = StoryScene.new()
+	story.custom_minimum_size = Vector2(560, 210)
+	story.size_flags_horizontal = SIZE_SHRINK_CENTER
+	box.add_child(story)
 	overlay_label = Label.new()
 	overlay_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_label.add_theme_font_override("font", Paint.bold())
-	overlay_label.add_theme_font_size_override("font_size", 36)
+	overlay_label.add_theme_font_size_override("font_size", 32)
 	overlay_label.add_theme_color_override("font_color", INK)
 	box.add_child(overlay_label)
+	thanks_label = Label.new()
+	thanks_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	thanks_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	thanks_label.custom_minimum_size = Vector2(620, 0)
+	thanks_label.add_theme_font_size_override("font_size", 19)
+	thanks_label.add_theme_color_override("font_color", Color("6b4a2c"))
+	box.add_child(thanks_label)
 	star_row = Control.new()
-	star_row.custom_minimum_size = Vector2(240, 70)
+	star_row.custom_minimum_size = Vector2(240, 62)
 	star_row.set_meta("stars", 3)
 	star_row.draw.connect(func() -> void:
 		var n := int(star_row.get_meta("stars", 0))
@@ -1399,7 +1447,7 @@ func _build_overlay() -> void:
 	box.add_child(star_row)
 	overlay_sub = Label.new()
 	overlay_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	overlay_sub.add_theme_font_size_override("font_size", 19)
+	overlay_sub.add_theme_font_size_override("font_size", 17)
 	overlay_sub.add_theme_color_override("font_color", Color("8c5a32"))
 	box.add_child(overlay_sub)
 	var buttons := HBoxContainer.new()
@@ -1478,6 +1526,79 @@ func _build_intro() -> void:
 		_dismiss_intro()
 	)
 	box.add_child(go)
+
+
+## The owner's note that comes with each gadget. Text comes from the device JSON.
+func _build_arrival() -> void:
+	var parts := _card_shell()
+	arrival = parts[0]
+	var box: VBoxContainer = parts[1]
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 22)
+	box.add_child(top)
+	arrival_portrait = Control.new()
+	arrival_portrait.custom_minimum_size = Vector2(150, 190)
+	arrival_portrait.mouse_filter = MOUSE_FILTER_IGNORE
+	arrival_portrait.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, arrival_portrait.size)
+		Paint.round_rect(arrival_portrait, r, 20, Color("f2cc8f"), Color("e2bd87"))
+		var owner := StoryScene.owner_of(device)
+		var color := Color.html(str(owner.get("color", "c9869a")))
+		StoryScene.draw_person(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 12), 1.0, color, str(owner.get("name", "")).hash(), anim_t)
+	)
+	top.add_child(arrival_portrait)
+	var text_col := VBoxContainer.new()
+	text_col.add_theme_constant_override("separation", 10)
+	text_col.custom_minimum_size = Vector2(560, 0)
+	top.add_child(text_col)
+	arrival_title = Label.new()
+	arrival_title.add_theme_font_override("font", Paint.bold())
+	arrival_title.add_theme_font_size_override("font_size", 30)
+	arrival_title.add_theme_color_override("font_color", INK)
+	text_col.add_child(arrival_title)
+	arrival_note = Label.new()
+	arrival_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	arrival_note.custom_minimum_size = Vector2(560, 0)
+	arrival_note.add_theme_font_size_override("font_size", 20)
+	arrival_note.add_theme_color_override("font_color", INK)
+	text_col.add_child(arrival_note)
+	var problem_box := PanelContainer.new()
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color("f9dfc9")
+	ps.set_corner_radius_all(14)
+	ps.content_margin_left = 16
+	ps.content_margin_right = 16
+	ps.content_margin_top = 10
+	ps.content_margin_bottom = 10
+	problem_box.add_theme_stylebox_override("panel", ps)
+	text_col.add_child(problem_box)
+	arrival_problem = Label.new()
+	arrival_problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	arrival_problem.custom_minimum_size = Vector2(520, 0)
+	arrival_problem.add_theme_font_size_override("font_size", 19)
+	arrival_problem.add_theme_color_override("font_color", Color("a0452f"))
+	problem_box.add_child(arrival_problem)
+	var go := Button.new()
+	go.text = "Let's take a look"
+	go.custom_minimum_size = Vector2(280, 64)
+	go.size_flags_horizontal = SIZE_SHRINK_CENTER
+	go.add_theme_stylebox_override("normal", _primary_box(MOSS))
+	go.add_theme_stylebox_override("hover", _primary_box(MOSS.lightened(0.1)))
+	go.add_theme_stylebox_override("pressed", _primary_box(MOSS.darkened(0.15)))
+	go.add_theme_color_override("font_color", CREAM)
+	go.add_theme_color_override("font_hover_color", CREAM)
+	go.pressed.connect(func() -> void:
+		audio.play("ui")
+		_dismiss_arrival()
+	)
+	box.add_child(go)
+
+
+func _fill_arrival(owner: Dictionary) -> void:
+	arrival_title.text = "A note from %s" % str(owner.get("name", "a friend"))
+	arrival_note.text = str(owner.get("note", ""))
+	arrival_problem.text = "What's wrong: \"%s\"" % str(owner.get("problem", ""))
+	arrival_portrait.queue_redraw()
 
 
 func _primary_box(color: Color) -> StyleBoxFlat:
