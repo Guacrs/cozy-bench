@@ -220,37 +220,11 @@ func _release() -> void:
 	super._release()
 
 
-func _twist_to(point: Vector2) -> void:
-	var t := Bench3D.find(_targets(), "screw_%s" % gesture_id)
-	if t.is_empty():
-		_end_gesture()
-		return
-	var c: Vector2 = t["center"]
-	var offset := point - c
-	if offset.length() < 10.0:
-		return
-	var a := offset.angle()
-	if has_angle:
-		var d := wrapf(a - last_angle, -PI, PI)
-		var before := absf(float(twist[gesture_id]))
-		twist[gesture_id] = float(twist[gesture_id]) + d
-		if int(absf(float(twist[gesture_id])) / (PI * 0.5)) != int(before / (PI * 0.5)):
-			audio.play("tick")
-	last_angle = a
-	has_angle = true
-	if absf(float(twist[gesture_id])) >= TWIST_NEEDED:
-		var id := gesture_id
-		_end_gesture()
-		twist.erase(id)
-		var dish: Vector2 = Reach.rect(layout["screw_dish"][id]).get_center()
-		if session.current_step() == "unscrew" and session.unscrew(id):
-			_progress_made()
-			_fly("screw_%s" % id, c, dish)
-			_juice(c, "unscrew")
-		elif session.rescrew(id):
-			seated.erase(id)
-			_progress_made()
-			_juice(c, "snap")
+## The shared twist (lefty-loosey, righty-tighty) needs to know where the
+## screw is on screen; on this bench that follows the gadget as it turns.
+func _twist_center(id: String) -> Vector2:
+	var t := Bench3D.find(_targets(), "screw_%s" % id)
+	return Vector2.INF if t.is_empty() else t["center"]
 
 
 func _seat_screw_3d(id: String) -> void:

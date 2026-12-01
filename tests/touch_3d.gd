@@ -30,8 +30,9 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		if v.arrival.visible:
 			v._dismiss_arrival()
 		v.intro.visible = false
-		_hidden_until_turned(device)
 		spins = 0
+		_hidden_until_turned(device)
+		_quiet_and_lefty(device)
 		var result := _play(device)
 		var ok: bool = result == "ok" and v.session.is_complete() and v.session.slips == 0
 		_expect(ok, "3D touch playthrough finishes %s (%s, slips %d)" % [device["id"], result, v.session.slips])
@@ -65,8 +66,41 @@ func _hidden_until_turned(device: Dictionary) -> void:
 	var p := Bench3D.project(v.orient, Bench3D.screw_point(device, back_id))
 	_twist(Vector2(p.x, p.y))
 	_expect(not s.screws_out[back_id] and s.slips == 0, "a back screw can't be twisted out while the front faces you")
+	# Circling there turned the gadget a little; set it back as it arrived.
+	v.orient = Bench3D.rest()
 	_tap(Vector2(p.x, p.y))
 	_expect(v.toast_text.begins_with("Turn it over") and s.slips == 0, "tapping a hidden spot gently says to turn it over (%s)" % v.toast_text)
+	_select_tool("hand")
+
+
+## No prompt on every step: the card stays quiet until a pause (shorter on the
+## very first gadget). Screws loosen counterclockwise only, even after turning.
+func _quiet_and_lefty(device: Dictionary) -> void:
+	var s = v.session
+	v._progress_made()
+	_expect(not v._guide_on(), "the 3D card stays quiet while the player is busy")
+	var was: bool = v.tutorial
+	v.tutorial = true
+	v.last_progress = v._now() - 3.0
+	_expect(v._guide_on(), "on the very first gadget, help shows after a short pause")
+	v.tutorial = false
+	_expect(not v._guide_on(), "later gadgets wait longer before helping")
+	v.tutorial = was
+	v._progress_made()
+	var id := ""
+	for raw in device.get("screws", []):
+		if str(Bench3D.screw_spec(device, str(raw)).get("face", "")) == "back":
+			id = str(raw)
+			break
+	var t := _bring("screw_%s" % id)
+	_expect(not t.is_empty(), "the back screw can be turned into view")
+	if t.is_empty():
+		return
+	_select_tool(str(s.screw_head(id)))
+	_twist(t["center"], false)
+	_twist(t["center"], false)
+	_expect(not s.screws_out[id] and s.slips == 0, "on the 3D bench, clockwise doesn't loosen a screw")
+	_expect(v.toast_text.begins_with("Lefty-loosey"), "on the 3D bench, the wrong way gently says lefty-loosey")
 	_select_tool("hand")
 
 
@@ -99,7 +133,7 @@ func _touch(target: String, step: String) -> bool:
 		var t := _bring(target)
 		if t.is_empty():
 			return false
-		_twist(t["center"])
+		_twist(t["center"], step == "unscrew")
 	elif target == "shell":
 		var t := _bring(target)
 		if t.is_empty():
@@ -226,11 +260,12 @@ func _drag(a: Vector2, b: Vector2) -> void:
 	_btn(b, false)
 
 
-func _twist(center: Vector2) -> void:
+## Circles a finger around a screw: counterclockwise to loosen, clockwise to tighten.
+func _twist(center: Vector2, loosen: bool = true) -> void:
 	var r := 30.0
 	_btn(center + Vector2(r, 0), true)
 	for i in 20:
-		var a := i * TAU / 16.0
+		var a := i * TAU / 16.0 * (-1.0 if loosen else 1.0)
 		_move(center + Vector2(cos(a), sin(a)) * r)
 	_btn(center + Vector2(r, 0), false)
 

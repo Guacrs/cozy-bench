@@ -150,7 +150,8 @@ func sync(session, twist: Dictionary, seated: Dictionary, dirt: Dictionary, read
 			head.position.y = 0.0
 		else:
 			head.position.y = 0.1 * (1.0 - k)
-		head.rotation.y = -turned
+		# Seen from the front of the screw: counterclockwise out, clockwise in.
+		head.rotation.y = turned if not out else -turned
 		# Screws in the cover ride along with it.
 		if entry["on_cover"]:
 			holder.visible = cover_t < 0.02
