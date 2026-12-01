@@ -30,8 +30,11 @@ func load_data() -> void:
 	intro_seen = bool(data.get("intro_seen", false))
 
 
+## Writes to a temporary file first and then swaps it in, so a crash or a
+## killed app mid-save can never leave a half-written save behind.
 func save_data() -> void:
-	var file := FileAccess.open(path, FileAccess.WRITE)
+	var temp_path := path + ".tmp"
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		push_error("Could not save progress: %s" % error_string(FileAccess.get_open_error()))
 		return
@@ -42,6 +45,10 @@ func save_data() -> void:
 		"intro_seen": intro_seen,
 	}
 	file.store_string(JSON.stringify(payload))
+	file.close()
+	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(temp_path), ProjectSettings.globalize_path(path))
+	if err != OK:
+		push_error("Could not save progress: %s" % error_string(err))
 
 
 func is_complete(id: String) -> bool:
