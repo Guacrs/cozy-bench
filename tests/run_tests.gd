@@ -28,6 +28,7 @@ func _touch_playthrough() -> int:
 	root.add_child(main)
 	var bot = preload("res://tests/touch_playthrough.gd").new()
 	var failed: int = bot.run(main, catalog.devices, catalog.layout)
+	failed += preload("res://tests/touch_3d.gd").new().run(main, catalog.devices, catalog.layout)
 	main.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(progress.path))
 	progress.path = real_path
