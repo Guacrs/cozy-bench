@@ -26,6 +26,7 @@ Art and the little clicks are drawn and synthesized in the project. There are no
    - **Hold** the soldering iron on each cracked joint until it glows.
    - Press the badge on, then put everything back **in order**: shield, ribbons, battery, lid, screws, new glass. Reaching for something out of order only shows a gentle note.
    - Press and **hold** Power.
+   - **3D bench (Lumen Pocket, the tutorial gadget):** the gadget is a real 3D object. Drag anywhere on it to turn it over. Screws hide on the back and the bottom edge, and you can only touch a piece once its side faces you. If you're looking at the wrong side, the card says **TURN** and an arrow shows which way to drag.
 5. The card at the bottom says what to do, but not where. On the first gadget a ring and a fingertip show each move; after that they appear only when you pause, after a slip, or when you press **Hint**.
 6. Each repair earns 1 to 3 stars (one off for Hint, one off for three or more slips) and **coins**: more for a first fix and for more stars, and a few for every replay. Nothing can break, fall off the bench, or fail.
 7. After power-on you can **polish** the gadget (optional): wipe off fingerprints, pick a paint color, press on stickers. A before/after card follows, and the new look is saved. **Skip**, **Done** and **Back** all carry on at once.
@@ -103,6 +104,8 @@ Devices do not define their own steps. They only add data to `data/devices/`.
 4. Optional layers: `face` (`{"id", "name", "style": "screen" | "buttons"}`, needs the suction cup), `battery` (`{"id", "name"}`), `ribbons` (`["r0"]` or `["r0", "r1"]`), `shield: true`, and `solder` (`["j0"]` or `["j0", "j1"]`, needs the iron). An optional `sticker` uses `slot_sticker` only.
 5. Write the `owner` story: `name`, `color`, a 1–3 line `note`, the `problem` in their words, a `thanks`, and a `scene` (`place`: room, bus, studio, cafe, porch or garden; `time`: day, dusk or night; `fx`: sparkles, rain, hearts, notes, stars or leaves). Keep it cozy: the validator rejects sad or scary words.
 6. Run the tests. They check every hit area exists, is at least 72 px, and never hides another live target; play the repair through; fuzz it for soft-locks; and check the coin economy still pays for every tool in time.
+
+To put a gadget on the **3D bench**, add a `model` block: `size` (`[width, height, depth]` in model units), `screws` (each screw's `face`: front, back, top, bottom, left or right, and `at`: `[u, v]` on that face as you see it when it's turned toward you), and `inside` (`[u, v]` on the board for each socket, the badge spot and each dust spot). For now the 3D bench handles screws, the back cover, dust, testing, part swaps, the badge and power; the validator (`scripts/bench3d.gd`) rejects other layers on a modeled gadget, screws off an edge or all on one side, and anything smaller than 72 px once its side is turned up. The tests then play it by touch, turning it with real drags.
 
 The shared order and the gentle out-of-order notes are in `data/action_set.json`. Hit areas are in `data/layout.json`. Coins, prices, decorations, paint colors and sticker shapes are in `data/shop.json`.
 

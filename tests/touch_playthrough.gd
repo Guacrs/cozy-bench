@@ -19,6 +19,9 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 	L = layout
 	var index := 0
 	for device in devices:
+		# Gadgets with a 3D model are played by touch_3d.gd on the 3D bench.
+		if device.get("model", null) is Dictionary:
+			continue
 		main._open_device(device)
 		v = main.repair
 		if v.arrival.visible:
@@ -104,6 +107,8 @@ func _pmove(pv: Control, pos: Vector2) -> void:
 func _gentle_notes(main: Node, devices: Array) -> void:
 	var layered: Dictionary = {}
 	for device in devices:
+		if device.get("model", null) is Dictionary:
+			continue
 		if device.get("battery", null) is Dictionary and device.get("parts", []).any(func(p): return bool(p.get("keyed", false))):
 			layered = device
 	if layered.is_empty():

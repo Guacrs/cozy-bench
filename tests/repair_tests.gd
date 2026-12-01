@@ -7,6 +7,8 @@ const RepairBoard = preload("res://scripts/repair_board.gd")
 const ProgressStore = preload("res://scripts/progress_store.gd")
 const BillingService = preload("res://scripts/placeholder_billing.gd")
 const Workshop = preload("res://scripts/workshop.gd")
+const Bench3D = preload("res://scripts/bench3d.gd")
+const View3D = preload("res://scripts/repair_view_3d.gd")
 
 const EXPECTED_STEPS := [
 	"unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield",
@@ -57,6 +59,7 @@ func run() -> int:
 	_no_brands_or_ads()
 	_stories(devices)
 	_days_and_shop(devices)
+	_bench3d(devices, steps)
 	if failures == 0:
 		print("REPAIR CHECKS PASSED")
 	else:
@@ -512,6 +515,76 @@ func _days_and_shop(devices: Array) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var smoke := FileAccess.get_file_as_string("res://ci/emulator_smoke.sh")
 	_expect(smoke.find("devices=%d" % devices.size()) >= 0, "the emulator smoke test expects %d gadgets" % devices.size())
+
+
+## The 3D bench: face math, hidden screws, the validator, and that following the
+## on-screen turn arrow always brings every piece around to the player.
+func _bench3d(devices: Array, steps: Array) -> void:
+	_expect(_compiles("res://scripts/repair_view_3d.gd"), "3D repair view compiles")
+	_expect(_compiles("res://scripts/gadget_model.gd"), "3D gadget model compiles")
+	_expect(Bench3D.has_model(devices[0]), "the tutorial gadget is a 3D model")
+	for face in Bench3D.FACES:
+		var n: Vector3 = Bench3D.showcase(face) * Bench3D.normal_of(face)
+		_expect(n.distance_to(Vector3(0, 0, 1)) < 0.001, "turning the %s face up points it at the camera" % face)
+	var modeled := 0
+	for device in devices:
+		if not Bench3D.has_model(device):
+			continue
+		modeled += 1
+		var label := str(device["id"])
+		var errors := Bench3D.validate(device, steps)
+		for err in errors:
+			_expect(false, "%s 3D model: %s" % [label, err])
+		_expect(errors.is_empty(), "%s 3D model is valid, reachable and 72 px once turned" % label)
+		var session = RepairSession.new(device, steps)
+		var hidden := 0
+		for t in Bench3D.targets(device, session, Bench3D.rest(), {}):
+			if not t["visible"]:
+				hidden += 1
+		_expect(hidden > 0, "%s hides some screws as it arrives, so it has to be turned" % label)
+		# Follow the guide's arrow from the front for every screw: it must always get there.
+		for raw in device.get("screws", []):
+			var sid := "screw_%s" % str(raw)
+			var o := Bench3D.rest()
+			var reached := false
+			for i in 80:
+				var t := Bench3D.find(Bench3D.targets(device, session, o, {}), sid)
+				if t["visible"] and Bench3D.VIEW.grow(-float(t["radius"])).has_point(t["center"]):
+					reached = true
+					break
+				o = Bench3D.spin(o, View3D.turn_direction(o, t["normal"]) * 40.0)
+			_expect(reached, "%s: the turn arrow leads to %s" % [label, sid])
+		# Inside pieces stay out of reach until the cover is off.
+		var opened = RepairSession.new(device, steps)
+		while opened.current_step() != "clean" and not opened.is_complete():
+			RepairBoard.apply_hint(opened)
+		var back := Bench3D.showcase("back")
+		var seen := Bench3D.targets(device, opened, back, {})
+		_expect(not seen.is_empty() and seen.all(func(t): return t["visible"]), "%s dust shows from the back once the cover is off" % label)
+		_expect(Bench3D.hit(seen, seen[0]["center"]).get("id", "") == seen[0]["id"], "%s dust can be touched where it is drawn" % label)
+	_expect(modeled >= 1, "at least one gadget has a 3D model")
+
+	# The validator catches broken models.
+	var base: Dictionary = devices[0].duplicate(true)
+	var bad := base.duplicate(true)
+	bad["model"]["screws"]["s0"]["at"] = [3.0, 0.0]
+	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects a screw off the edge")
+	bad = base.duplicate(true)
+	for key in bad["model"]["screws"].keys():
+		bad["model"]["screws"][key]["face"] = "back"
+	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator wants screws on more than one side")
+	bad = base.duplicate(true)
+	bad["model"]["screws"]["s1"]["at"] = [-1.3, 0.65]
+	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects overlapping screws")
+	bad = base.duplicate(true)
+	bad["model"]["inside"].erase("g1")
+	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects dust with no spot inside")
+	bad = base.duplicate(true)
+	bad["battery"] = {"id": "cell", "name": "Cell"}
+	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects layers the 3D bench can't show yet")
+	bad = base.duplicate(true)
+	bad["model"]["size"] = [0.6, 0.5, 0.3]
+	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects a model too small for its screws")
 
 
 func _synthetic(with_sticker: bool) -> Dictionary:
