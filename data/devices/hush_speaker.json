@@ -1,0 +1,67 @@
+{
+  "id": "hush_speaker",
+  "order": 14,
+  "day": 6,
+  "name": "Hush Speaker",
+  "kind": "speaker",
+  "flavor": "A round speaker that plays a game's lullaby at bedtime.",
+  "palette": {
+    "body": "d9a38f",
+    "accent": "f6ebd7",
+    "screen": "3a2a28",
+    "ink": "2c211c"
+  },
+  "screws": [
+    "s4",
+    "s5",
+    "s6",
+    "s7"
+  ],
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "amp_chip",
+      "name": "Amp Chip",
+      "slot": "slot_b"
+    }
+  ],
+  "sticker": {
+    "id": "hush_moon",
+    "name": "Hush Moon",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "phillips",
+  "healthy": {
+    "id": "woofer",
+    "name": "Woofer",
+    "slot": "slot_a"
+  },
+  "battery": {
+    "id": "hush_cell",
+    "name": "Speaker Battery"
+  },
+  "shield": true,
+  "ribbons": [
+    "r0"
+  ],
+  "solder": [
+    "j0",
+    "j1"
+  ],
+  "owner": {
+    "name": "Calla",
+    "color": "e07a5f",
+    "note": "Hello! This speaker plays my game's lullaby at bedtime.\nMy cat curls up next to it.",
+    "problem": "It pops and fizzes instead of playing music.",
+    "thanks": "Soft music again, and one very sleepy cat. Thank you!",
+    "scene": {
+      "place": "room",
+      "time": "night",
+      "fx": "notes"
+    }
+  }
+}

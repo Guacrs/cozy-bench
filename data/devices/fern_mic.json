@@ -1,0 +1,59 @@
+{
+  "id": "fern_mic",
+  "order": 12,
+  "day": 5,
+  "name": "Fern Mic",
+  "kind": "mic",
+  "flavor": "A leafy-green mic that narrates frog-filled nature games.",
+  "palette": {
+    "body": "5e8f56",
+    "accent": "e8d3ad",
+    "screen": "22301f",
+    "ink": "1b2618"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s5"
+  ],
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "parts": [
+    {
+      "id": "hum_filter",
+      "name": "Hum Filter",
+      "slot": "slot_a",
+      "keyed": true
+    }
+  ],
+  "sticker": {
+    "id": "fern_frond",
+    "name": "Fern Frond",
+    "slot": "slot_sticker"
+  },
+  "screw_head": "torx",
+  "healthy": {
+    "id": "gain_knob",
+    "name": "Gain Knob",
+    "slot": "slot_b"
+  },
+  "shield": true,
+  "solder": [
+    "j1"
+  ],
+  "owner": {
+    "name": "Basil",
+    "color": "9a7b4f",
+    "note": "Hello! I narrate nature games for my little brother.\nHe loves the frog voices most.",
+    "problem": "My mic hums all the time, like a fridge.",
+    "thanks": "No more hum! The frog voices are extra croaky now.",
+    "scene": {
+      "place": "room",
+      "time": "dusk",
+      "fx": "notes"
+    }
+  }
+}
