@@ -6,6 +6,7 @@ const RepairSession = preload("res://scripts/repair_session.gd")
 const RepairBoard = preload("res://scripts/repair_board.gd")
 const ProgressStore = preload("res://scripts/progress_store.gd")
 const BillingService = preload("res://scripts/placeholder_billing.gd")
+const Workshop = preload("res://scripts/workshop.gd")
 
 const EXPECTED_STEPS := [
 	"unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield",
@@ -31,7 +32,7 @@ func run() -> int:
 	var layout: Dictionary = DataBank.load_layout()
 	var devices: Array = DataBank.load_devices()
 	_expect(steps == EXPECTED_STEPS, "shared action set runs unscrew through power-on with every layer in order")
-	_expect(devices.size() == 6, "catalog has 6 devices, found %d" % devices.size())
+	_expect(devices.size() == 15, "catalog has 15 gadgets, found %d" % devices.size())
 	var names := {}
 	var ids := {}
 	for device in devices:
@@ -55,6 +56,7 @@ func run() -> int:
 	_progress()
 	_no_brands_or_ads()
 	_stories(devices)
+	_days_and_shop(devices)
 	if failures == 0:
 		print("REPAIR CHECKS PASSED")
 	else:
@@ -397,7 +399,7 @@ func _no_brands_or_ads() -> void:
 		file_name = dir.get_next()
 	dir.list_dir_end()
 	var repair := FileAccess.get_file_as_string("res://scripts/repair_view.gd").to_lower()
-	_expect(repair.find("mark_complete") >= 0, "finishing a repair autosaves")
+	_expect(repair.find("finish_repair") >= 0, "finishing a repair autosaves and pays coins")
 	_expect(repair.find("purchase") < 0, "the repair screen does not open the shop")
 	for bad in ["admob", "interstitial", "bannerad", "unityads"]:
 		_expect(repair.find(bad) < 0, "repair screen has no %s hook" % bad)
@@ -426,6 +428,90 @@ func _stories(devices: Array) -> void:
 	for device in devices:
 		names[str(device["owner"].get("name", ""))] = true
 	_expect(names.size() == devices.size(), "every gadget has a different owner")
+
+
+func _days_and_shop(devices: Array) -> void:
+	var shop := Workshop.load_shop()
+	for err in Workshop.validate(shop, devices):
+		_expect(false, "shop.json: %s" % err)
+	_expect(Workshop.validate(shop, devices).is_empty(), "shop data is valid and sells every tool a gadget needs")
+	var days := Workshop.days(devices)
+	_expect(days.size() >= 5, "gadgets arrive over at least five days")
+	for day in days:
+		var n := Workshop.devices_on(devices, day).size()
+		_expect(n >= 2 and n <= 3, "day %d brings 2 or 3 gadgets (found %d)" % [day, n])
+	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "lumen_pocket", "the tutorial gadget comes first on day 1")
+	for device in Workshop.devices_on(devices, 1):
+		_expect(Workshop.missing_tools(device, {}).is_empty(), "%s on day 1 needs no shop tools" % device["id"])
+	_expect(Workshop.open_days(devices, {}) == [1], "only day 1 is open on a fresh save")
+	var kinds := {}
+	for device in devices:
+		kinds[str(device.get("kind", ""))] = true
+	_expect(kinds.size() >= 8, "gadgets come in at least eight shapes")
+	var stores := {}
+	for device in devices:
+		for tool in Workshop.missing_tools(device, {}):
+			stores[tool] = true
+	_expect(stores.has("iron") and stores.has("suction"), "the iron and the suction cup unlock new repair types")
+
+	# Economy: a player who only ever earns one star and buys tools only when a
+	# gadget needs one can always afford it, without any replays.
+	var completed := {}
+	var owned := {}
+	var coins := 0
+	var replays_needed := 0
+	var guard := 0
+	while completed.size() < devices.size() and guard < 200:
+		guard += 1
+		var progressed := false
+		for device in devices:
+			var id := str(device["id"])
+			if completed.has(id) or not Workshop.is_open(device, devices, completed):
+				continue
+			for tool in Workshop.missing_tools(device, owned):
+				var price := int(Workshop.item(shop, tool).get("price", 0))
+				if coins >= price:
+					coins -= price
+					owned[tool] = true
+			if Workshop.missing_tools(device, owned).is_empty():
+				coins += Workshop.coins_for(shop, true, 1, 0)
+				completed[id] = true
+				progressed = true
+		if not progressed:
+			replays_needed += 1
+			coins += Workshop.coins_for(shop, false, 1, 1)
+	_expect(completed.size() == devices.size(), "every gadget can be finished on one-star repairs")
+	_expect(replays_needed == 0, "one-star repairs alone pay for every tool when it's needed (replays needed: %d)" % replays_needed)
+	_expect(Workshop.coins_for(shop, false, 1, 3) > 0, "a replay always earns some coins, so nobody is stuck short of a tool")
+	_expect(Workshop.coins_for(shop, true, 3, 0) > Workshop.coins_for(shop, true, 1, 0), "more stars earn more coins")
+
+	# Buying and saving.
+	var path := "user://cozy_bench_test_shop.json"
+	var store = ProgressStore.new()
+	store.path = path
+	store.load_data()
+	var iron := Workshop.item(shop, "iron")
+	_expect(not store.buy(iron), "the iron cannot be bought with no coins")
+	_expect(store.finish_repair("lumen_pocket", 3, shop) == Workshop.coins_for(shop, true, 3, 0), "a first fix pays coins")
+	_expect(store.finish_repair("lumen_pocket", 3, shop) == Workshop.coins_for(shop, false, 3, 3), "a replay pays a little")
+	store.coins = 200
+	_expect(store.buy(iron) and store.has_tool("iron") and store.coins == 200 - int(iron["price"]), "buying the iron spends coins and puts it on the rack")
+	_expect(not store.buy(iron), "a tool is only bought once")
+	var lamp := Workshop.item(shop, "lamp_mint")
+	_expect(store.buy(lamp) and store.decor.get("lamp", "") == "lamp_mint", "a bought lamp goes straight onto the bench")
+	store.toggle_decor(lamp)
+	_expect(not store.decor.has("lamp"), "a decoration can be put away")
+	store.toggle_decor(lamp)
+	var loaded = ProgressStore.new()
+	loaded.path = path
+	loaded.load_data()
+	_expect(loaded.coins == store.coins and loaded.has_tool("iron") and loaded.decor.get("lamp", "") == "lamp_mint", "coins, tools and decorations are saved")
+	_expect(not FileAccess.file_exists(path + ".tmp"), "shop saves leave no temporary file behind")
+	store.free()
+	loaded.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var smoke := FileAccess.get_file_as_string("res://ci/emulator_smoke.sh")
+	_expect(smoke.find("devices=%d" % devices.size()) >= 0, "the emulator smoke test expects %d gadgets" % devices.size())
 
 
 func _synthetic(with_sticker: bool) -> Dictionary:
