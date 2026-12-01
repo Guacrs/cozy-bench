@@ -5,9 +5,9 @@ extends RefCounted
 ## player. The 3D screen, the validator and the tests all use this, so what the
 ## tests touch is exactly what the camera shows.
 
-## The 3D view of the bench, in screen pixels. The rack is to the left, the tray
-## to the right and the instruction card below.
-const VIEW := Rect2(152, 96, 672, 484)
+## The 3D view of the bench, in screen pixels: the top of the portrait mat,
+## above the spots where removed parts land.
+const VIEW := Rect2(24, 144, 672, 460)
 const CAM_DIST := 6.0
 const FOV := 40.0
 ## A touchable piece's hit radius in model units, and the screen floor (72 px wide).

@@ -14,13 +14,13 @@ const AudioFx = preload("res://scripts/audio_fx.gd")
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
 const MOSS := Color("6e8b74")
-const PANEL := Rect2(852, 100, 404, 600)
+const PANEL := Rect2(16, 640, 688, 420)
 const SWATCH := 80.0
 const SMUDGE_SPOTS := [Vector2(0.2, 0.28), Vector2(0.74, 0.24), Vector2(0.3, 0.74), Vector2(0.8, 0.7)]
 const SCRUB_PER_PIXEL := 1.0 / 220.0
 
 var device: Dictionary = {}
-var body := Rect2(176, 168, 500, 380)
+var body := Rect2(110, 200, 500, 380)
 var paints: Array = []
 var shapes: Array = []
 var max_stickers := 4
@@ -212,23 +212,23 @@ func _sticker_pos(sticker: Dictionary) -> Vector2:
 	return body.position + Vector2(float(sticker["x"]) * body.size.x, float(sticker["y"]) * body.size.y)
 
 
-## Paint swatches sit in rows of four; the last cell is "original color".
+## Paint swatches sit in rows of six; the last cell is "original color".
 func _swatch_rect(i: int) -> Rect2:
-	return Rect2(PANEL.position + Vector2(22 + (i % 4) * (SWATCH + 14), 64 + int(i / 4) * (SWATCH + 12)), Vector2(SWATCH, SWATCH))
+	return Rect2(PANEL.position + Vector2(22 + (i % 6) * (SWATCH + 30), 62 + int(i / 6) * (SWATCH + 12)), Vector2(SWATCH, SWATCH))
 
 
 func _sticker_rect(i: int) -> Rect2:
-	return Rect2(PANEL.position + Vector2(22 + (i % 4) * (SWATCH + 14), 314 + int(i / 4) * (SWATCH + 12)), Vector2(SWATCH, SWATCH))
+	return Rect2(PANEL.position + Vector2(22 + (i % 6) * (SWATCH + 30), 300 + int(i / 6) * (SWATCH + 12)), Vector2(SWATCH, SWATCH))
 
 
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
 	Paint.round_rect(self, Rect2(Vector2.ZERO, size), 0, Color("8a5a36"), Color("6a4128"))
-	Paint.round_rect(self, Rect2(0, 0, size.x, 90), 0, Color("2b211b"), Color("3b2d23"))
+	Paint.round_rect(self, Rect2(0, 0, size.x, 128), 0, Color("2b211b"), Color("3b2d23"))
 	Paint.glow(self, body.get_center(), 520, Color(1.0, 0.85, 0.55, 0.3), 12)
-	var mat := Rect2(24, 100, 800, 596)
-	Paint.round_rect(self, mat, 18, Color("467563"), Color("355c4d"))
+	var mat := Rect2(16, 136, 688, 496)
+	Paint.round_rect(self, mat, 18, Color("3f78a6"), Color("2f5f86"))
 	var shown := DeviceArt.with_look(device, look())
 	DeviceArt.draw(self, shown, body, false, true, t)
 	var heads: Dictionary = device.get("screw_heads", {})
@@ -245,7 +245,8 @@ func _draw() -> void:
 	if mode == "wipe" and pressing:
 		var cloth := Rect2(pointer - Vector2(34, 26), Vector2(68, 52))
 		Paint.round_rect(self, cloth, 14, Color("9cc5d9"), Color("7aa7bf"))
-	Paint.text_left(self, Vector2(44, 676), "Wipe the case, pick a paint, press on stickers. Tap a sticker to peel it off.", 17, CREAM, -1, true)
+	Paint.text_left(self, Vector2(28, 1100), "Wipe the case, pick a paint, press on stickers.", 17, CREAM, -1, true)
+	Paint.text_left(self, Vector2(28, 1128), "Tap a sticker to peel it off.", 17, CREAM, -1, true)
 	_draw_panel()
 	if mode == "sticker" and pressing:
 		DeviceArt.draw_sticker(self, pointer + Vector2(0, -30), held_shape, 40.0)
@@ -272,7 +273,7 @@ func _draw_panel() -> void:
 		Paint.round_outline(self, r, 16, Color("a0452f") if picked else col.darkened(0.4), 4.0 if picked else 2.0)
 		if original:
 			Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 26), Vector2(r.size.x, 20)), "Original", 13, CREAM, true)
-	Paint.text_left(self, PANEL.position + Vector2(22, 294), "Stickers  (%d of %d)" % [stickers.size(), max_stickers], 22, INK, -1, true)
+	Paint.text_left(self, PANEL.position + Vector2(22, 286), "Stickers  (%d of %d)" % [stickers.size(), max_stickers], 22, INK, -1, true)
 	for i in shapes.size():
 		var r := _sticker_rect(i)
 		Paint.round_rect(self, r, 16, Color("f6ebd7"), Color("e8d3ad"))
@@ -285,13 +286,13 @@ func _build_bar() -> void:
 	var bar := HBoxContainer.new()
 	bar.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
 	bar.offset_left = 16
-	bar.offset_top = 10
+	bar.offset_top = 32
 	bar.offset_right = -16
-	bar.offset_bottom = 82
+	bar.offset_bottom = 104
 	bar.add_theme_constant_override("separation", 12)
 	add_child(bar)
 	var title := Label.new()
-	title.text = "Make it shine  (optional)"
+	title.text = "Make it shine"
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_theme_font_override("font", Paint.bold())
 	title.add_theme_font_size_override("font_size", 28)
@@ -350,8 +351,9 @@ func _build_card() -> void:
 	card_title.add_theme_font_size_override("font_size", 32)
 	card_title.add_theme_color_override("font_color", INK)
 	box.add_child(card_title)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
+	# Portrait: before above after.
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	before_art = _art_panel(row, "Before", false)
 	after_art = _art_panel(row, "After", true)
@@ -368,12 +370,12 @@ func _build_card() -> void:
 	box.add_child(go)
 
 
-func _art_panel(row: HBoxContainer, caption: String, after: bool) -> Control:
+func _art_panel(row: BoxContainer, caption: String, after: bool) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	row.add_child(col)
 	var art := Control.new()
-	art.custom_minimum_size = Vector2(360, 260)
+	art.custom_minimum_size = Vector2(420, 230)
 	art.mouse_filter = MOUSE_FILTER_IGNORE
 	art.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, art.size)

@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; Godot 4.7.2, Compatibility renderer, landscape bench.
+; Godot 4.7.2, Compatibility renderer, portrait bench.
 
 config_version=5
 
@@ -21,11 +21,11 @@ Progress="*res://scripts/progress_store.gd"
 
 [display]
 
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=720
+window/size/viewport_height=1280
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
-window/handheld/orientation=4
+window/handheld/orientation=1
 
 [input_devices]
 
