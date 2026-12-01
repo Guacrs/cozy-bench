@@ -4,6 +4,8 @@ extends RefCounted
 ## The repair screen and the headless tests both go through this.
 
 const Reach = preload("res://scripts/reach.gd")
+const CleanStage = preload("res://scripts/clean_stage.gd")
+const TraceStage = preload("res://scripts/trace_stage.gd")
 const PART_SLOTS := ["slot_a", "slot_b"]
 const STICKER_SLOT := "slot_sticker"
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
@@ -39,10 +41,15 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 		"shield_on":
 			out.append(_target("shield", layout["shield_park"]))
 		"clean":
-			for id in device.get("grime", []):
-				var grime_id := str(id)
-				if not session.grime_done.get(grime_id, false):
-					out.append(_target("grime_%s" % grime_id, layout["grime"][grime_id]))
+			if not session.clean_parts().is_empty():
+				var piece_id := str(session.next_clean_id())
+				if piece_id != "":
+					out.append({"id": "grime_%s" % piece_id, "rect": CleanStage.PART})
+			else:
+				for id in device.get("grime", []):
+					var grime_id := str(id)
+					if not session.grime_done.get(grime_id, false):
+						out.append(_target("grime_%s" % grime_id, layout["grime"][grime_id]))
 		"diagnose":
 			for slot in session.sockets():
 				if not session.tested.get(slot, false):
@@ -61,9 +68,20 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 					out.append(_target("good_%s" % part_id, layout["tray"][tray_key(index)]))
 				index += 1
 		"solder":
-			for id in device.get("solder", []):
-				if not session.joints.get(str(id), false):
-					out.append(_target("joint_%s" % str(id), layout["joints"][str(id)]))
+			if session.has_traces():
+				var lines: Array = session.trace_lines()
+				for index in lines.size():
+					if session.lines_done.get(str(index), false):
+						continue
+					var a: Vector2 = session.trace_joint(str(lines[index][0]))
+					var b: Vector2 = session.trace_joint(str(lines[index][1]))
+					var rect := Rect2(a, Vector2.ZERO).expand(b).grow(36.0)
+					out.append({"id": "line_%d" % index, "rect": rect, "a": a, "b": b})
+					break
+			else:
+				for id in device.get("solder", []):
+					if not session.joints.get(str(id), false):
+						out.append(_target("joint_%s" % str(id), layout["joints"][str(id)]))
 		"place_sticker":
 			if session.has_sticker() and not session.sticker_on:
 				out.append(_target("sticker", layout["tray"]["sticker"]))
@@ -155,6 +173,8 @@ static func apply(session, target_id: String) -> bool:
 		return session.rotate_part(target_id.trim_prefix("turn_"))
 	if target_id.begins_with("seat_"):
 		return session.seat_part(target_id.trim_prefix("seat_"))
+	if target_id.begins_with("line_"):
+		return session.finish_line(int(target_id.trim_prefix("line_")))
 	if target_id.begins_with("joint_"):
 		return session.solder(target_id.trim_prefix("joint_"))
 	if target_id == "sticker":
@@ -216,6 +236,8 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 				if str(part.get("slot", "")) == str(healthy.get("slot", "")):
 					errors.append("%s healthy part shares a socket with a broken one" % id)
 	_check_story(errors, device, id)
+	_check_clean_parts(errors, device, id)
+	_check_traces(errors, device, playfield, min_side, clear_top, id)
 	_check_layers(errors, device, layout, playfield, min_side, clear_top, id)
 	_check_rack(errors, layout, playfield, min_side, clear_top, id)
 
@@ -356,6 +378,87 @@ static func _check_layers(errors: PackedStringArray, device: Dictionary, layout:
 		else:
 			cells.append(Reach.rect(layout["tray"][key]))
 	_check_separated(errors, cells, "%s organizer cells" % id)
+
+
+const CLEAN_TOOLS := ["sponge", "spray"]
+const SPONGE_SHAPES := ["shell", "panel"]
+const SPRAY_SHAPES := ["glass", "lens"]
+
+
+static func _check_clean_parts(errors: PackedStringArray, device: Dictionary, id: String) -> void:
+	var pieces = device.get("clean_parts", null)
+	if not (pieces is Array) or pieces.size() < 2 or pieces.size() > 6:
+		errors.append("%s needs 2 to 6 clean_parts" % id)
+		return
+	var seen := {}
+	for part in pieces:
+		if not (part is Dictionary):
+			errors.append("%s has a clean part that is not an object" % id)
+			continue
+		var piece_id := str(part.get("id", ""))
+		if piece_id.is_empty() or str(part.get("name", "")).is_empty():
+			errors.append("%s clean part needs an id and a name" % id)
+		if seen.has(piece_id):
+			errors.append("%s clean part %s is duplicated" % [id, piece_id])
+		seen[piece_id] = true
+		var tool := str(part.get("tool", ""))
+		var shape := str(part.get("shape", ""))
+		if not CLEAN_TOOLS.has(tool):
+			errors.append("%s clean part %s tool must be sponge or spray" % [id, piece_id])
+		elif tool == "sponge" and not SPONGE_SHAPES.has(shape):
+			errors.append("%s clean part %s is a shell or panel, so it wants the sponge" % [id, piece_id])
+		elif tool == "spray" and not SPRAY_SHAPES.has(shape):
+			errors.append("%s clean part %s is glass or a lens, so it wants the spray" % [id, piece_id])
+		if not Color.html_is_valid(str(part.get("clean", ""))):
+			errors.append("%s clean part %s needs a clean color" % [id, piece_id])
+
+
+static func _check_traces(errors: PackedStringArray, device: Dictionary, playfield: Rect2, min_side: float, clear_top: float, id: String) -> void:
+	var solder: Array = device.get("solder", [])
+	var spec = device.get("traces", null)
+	if solder.is_empty():
+		if spec is Dictionary and not spec.get("lines", []).is_empty():
+			errors.append("%s has trace lines but no solder step" % id)
+		return
+	if not (spec is Dictionary):
+		errors.append("%s solder step needs a trace layout" % id)
+		return
+	var joints = spec.get("joints", null)
+	var lines = spec.get("lines", null)
+	if not (joints is Dictionary) or joints.size() < 2:
+		errors.append("%s trace needs at least two joints" % id)
+		return
+	if not (lines is Array) or lines.is_empty():
+		errors.append("%s trace needs lines to drag" % id)
+		return
+	var points: Array = []
+	for joint_id in joints.keys():
+		var raw = joints[joint_id]
+		if not (raw is Array) or raw.size() < 2:
+			errors.append("%s joint %s needs an x and a y" % [id, joint_id])
+			continue
+		var at := Vector2(float(raw[0]), float(raw[1]))
+		var pad := TraceStage.joint_pad(at)
+		_check_rect(errors, pad, playfield, min_side, clear_top, "%s joint %s" % [id, joint_id])
+		for other in points:
+			if at.distance_to(other) < min_side:
+				errors.append("%s joints are closer than %d px" % [id, int(min_side)])
+				break
+		points.append(at)
+	for line in lines:
+		if not (line is Array) or line.size() != 2:
+			errors.append("%s has a trace line that does not join two joints" % id)
+			continue
+		var a_id := str(line[0])
+		var b_id := str(line[1])
+		if a_id == b_id or not joints.has(a_id) or not joints.has(b_id):
+			errors.append("%s trace line %s-%s is not traceable" % [id, a_id, b_id])
+			continue
+		var a: Array = joints[a_id]
+		var b: Array = joints[b_id]
+		var length := Vector2(float(a[0]), float(a[1])).distance_to(Vector2(float(b[0]), float(b[1])))
+		if length < min_side:
+			errors.append("%s trace line %s-%s is shorter than %d px, so it is not traceable" % [id, a_id, b_id, int(min_side)])
 
 
 ## Story text lives in the device JSON. Notes stay short and cozy: 1 to 3 lines,

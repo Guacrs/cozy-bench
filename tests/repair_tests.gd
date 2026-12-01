@@ -9,6 +9,8 @@ const BillingService = preload("res://scripts/placeholder_billing.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const Bench3D = preload("res://scripts/bench3d.gd")
 const View3D = preload("res://scripts/repair_view_3d.gd")
+const CleanStage = preload("res://scripts/clean_stage.gd")
+const TraceStage = preload("res://scripts/trace_stage.gd")
 
 const EXPECTED_STEPS := [
 	"unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield",
@@ -60,6 +62,7 @@ func run() -> int:
 	_stories(devices)
 	_days_and_shop(devices)
 	_bench3d(devices, steps)
+	_clean_and_trace(devices, steps)
 	if failures == 0:
 		print("REPAIR CHECKS PASSED")
 	else:
@@ -137,6 +140,11 @@ func _fuzz(device: Dictionary, layout: Dictionary, steps: Array) -> void:
 		ids.append("screw_%s" % id)
 	for id in device.get("grime", []):
 		ids.append("grime_%s" % id)
+	for part in device.get("clean_parts", []):
+		ids.append("grime_%s" % part.get("id", ""))
+	var trace_lines: Array = device.get("traces", {}).get("lines", []) if device.get("traces", {}) is Dictionary else []
+	for index in trace_lines.size():
+		ids.append("line_%d" % index)
 	for slot in ["slot_a", "slot_b", "slot_sticker"]:
 		ids.append("probe_%s" % slot)
 	for part in device.get("parts", []):
@@ -188,6 +196,7 @@ func _layers(devices: Array, layout: Dictionary, steps: Array) -> void:
 	full["ribbons"] = ["r0", "r1"]
 	full["shield"] = true
 	full["solder"] = ["j0"]
+	full["traces"] = _sample_traces()
 	full["face"] = {"id": "glass", "name": "Glass", "style": "screen"}
 	full["parts"][0]["keyed"] = true
 	_expect(RepairBoard.validate(full, layout).is_empty(), "a gadget with every layer passes the validator")
@@ -225,6 +234,14 @@ func _layers(devices: Array, layout: Dictionary, steps: Array) -> void:
 		RepairBoard.apply_hint(s)
 	_expect(s.face_in and s.is_complete(), "a full gadget powers on with new glass")
 	_expect(RepairSession.tools_needed(full).has("iron") and RepairSession.tools_needed(full).has("suction"), "a full gadget needs the iron and the suction cup")
+	var crowded: Dictionary = full.duplicate(true)
+	crowded["traces"] = _sample_traces()
+	crowded["traces"]["joints"]["b"] = [140, 310]
+	_expect(not RepairBoard.validate(crowded, layout).is_empty(), "the validator rejects joints closer than 72 px")
+	var broken_line: Dictionary = full.duplicate(true)
+	broken_line["traces"] = _sample_traces()
+	broken_line["traces"]["lines"] = [["a", "missing"]]
+	_expect(not RepairBoard.validate(broken_line, layout).is_empty(), "the validator rejects a line that is not traceable")
 	var bad: Dictionary = full.duplicate(true)
 	bad["ribbons"] = ["r0", "r9"]
 	bad["solder"] = ["j7"]
@@ -590,6 +607,75 @@ func _bench3d(devices: Array, steps: Array) -> void:
 	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects a model too small for its screws")
 
 
+func _sample_traces() -> Dictionary:
+	return {
+		"joints": {
+			"a": [110, 310], "b": [310, 310], "c": [510, 310],
+			"d": [170, 510], "e": [370, 510], "f": [570, 510],
+		},
+		"lines": [["a", "b"], ["b", "c"], ["d", "e"], ["e", "f"], ["a", "d"], ["b", "e"]],
+	}
+
+
+func _clean_and_trace(devices: Array, steps: Array) -> void:
+	var session = RepairSession.new(devices[0], steps)
+	while session.current_step() != "clean" and not session.is_complete():
+		RepairBoard.apply_hint(session)
+	_expect(session.current_step() == "clean", "a repair reaches the cleaning close-up")
+	var piece_id := session.next_clean_id()
+	var stage = CleanStage.new()
+	var wrong := "spray" if session.clean_tool(piece_id) == "sponge" else "sponge"
+	session.pick_tool(wrong)
+	var note := str(stage.pointer_down(session, CleanStage.PART.get_center()))
+	_expect(note != "" and not session.grime_done[piece_id], "the wrong cleaner does not wipe the piece")
+	session.pick_tool(session.clean_tool(piece_id))
+	_scrub_mask(stage, session)
+	_expect(bool(session.grime_done[piece_id]), "scrubbing past 95 percent finishes the piece")
+
+	var soldered: Dictionary = {}
+	for item in devices:
+		if not item.get("solder", []).is_empty():
+			soldered = item
+			break
+	_expect(not soldered.is_empty(), "some gadget has a board to trace")
+	if soldered.is_empty():
+		return
+	var board = RepairSession.new(soldered, steps)
+	while board.current_step() != "solder" and not board.is_complete():
+		RepairBoard.apply_hint(board)
+	_expect(board.has_traces() and board.current_step() == "solder", "the solder step is the trace board")
+	board.pick_tool("hand")
+	_expect(not board.finish_line(0), "a line needs the iron")
+	_expect(board.skip_traces() and board.current_step() != "solder", "Skip finishes the board with any tool")
+	var again = RepairSession.new(soldered, steps)
+	while again.current_step() != "solder" and not again.is_complete():
+		RepairBoard.apply_hint(again)
+	again.pick_tool("iron")
+	_expect(again.finish_line(0), "the iron finishes a line")
+	TraceStage.new().lift()
+	_expect(bool(again.lines_done["0"]), "lifting a finger leaves a finished line done")
+
+
+func _scrub_mask(stage, session) -> void:
+	var rect := CleanStage.PART
+	var top := rect.position.y + 8.0
+	var bot := rect.end.y - 8.0
+	var left := rect.position.x + 8.0
+	var right := rect.end.x - 8.0
+	var first := true
+	for row in 8:
+		var y := top + (bot - top) * float(row) / 7.0
+		var from_x := left if row % 2 == 0 else right
+		var to_x := right if row % 2 == 0 else left
+		for k in 6:
+			var point := Vector2(lerpf(from_x, to_x, float(k) / 5.0), y)
+			if first:
+				stage.pointer_down(session, point)
+				first = false
+			else:
+				stage.pointer_move(session, point)
+
+
 func _synthetic(with_sticker: bool) -> Dictionary:
 	var device := {
 		"id": "spark_test_badge" if with_sticker else "spark_test",
@@ -601,6 +687,10 @@ func _synthetic(with_sticker: bool) -> Dictionary:
 		"screws": ["s0"],
 		"grime": ["g0"],
 		"parts": [{"id": "fuse", "name": "Fuse", "slot": "slot_a"}],
+		"clean_parts": [
+			{"id": "case", "name": "Case", "tool": "sponge", "shape": "shell", "clean": "c4894f"},
+			{"id": "window", "name": "Window", "tool": "spray", "shape": "glass", "clean": "d7e8f5"},
+		],
 	}
 	device["owner"] = {
 		"name": "Test Pal", "color": "7d9a78", "note": "A friendly test note.",

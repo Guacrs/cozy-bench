@@ -20,6 +20,50 @@
   "grime": [
     "g1"
   ],
+  "clean_parts": [
+    {
+      "id": "case",
+      "name": "Case",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "6e8b74"
+    },
+    {
+      "id": "plate",
+      "name": "Back Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f8d77c"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "bezel",
+      "name": "Bezel",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f8d77c"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "chin",
+      "name": "Chin",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f8d77c"
+    }
+  ],
   "parts": [
     {
       "id": "glow_driver",
@@ -50,6 +94,68 @@
   "solder": [
     "j0"
   ],
+  "traces": {
+    "joints": {
+      "a": [
+        134,
+        310
+      ],
+      "b": [
+        334,
+        310
+      ],
+      "c": [
+        534,
+        310
+      ],
+      "d": [
+        194,
+        510
+      ],
+      "e": [
+        394,
+        510
+      ],
+      "f": [
+        594,
+        510
+      ],
+      "g": [
+        274,
+        730
+      ],
+      "h": [
+        494,
+        730
+      ]
+    },
+    "lines": [
+      [
+        "e",
+        "h"
+      ],
+      [
+        "g",
+        "h"
+      ],
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "c"
+      ],
+      [
+        "d",
+        "e"
+      ],
+      [
+        "e",
+        "f"
+      ]
+    ]
+  },
   "owner": {
     "name": "Pim",
     "color": "e6a39a",

@@ -12,6 +12,8 @@ const Paint = preload("res://scripts/paint.gd")
 const StoryScene = preload("res://scripts/story_scene.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const PolishView = preload("res://scripts/polish_view.gd")
+const CleanStage = preload("res://scripts/clean_stage.gd")
+const TraceStage = preload("res://scripts/trace_stage.gd")
 
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
@@ -47,7 +49,10 @@ const STEP_LABELS := {
 	"power_on": "Power",
 }
 const RACK := ["phillips", "torx", "pry", "probe", "iron", "suction"]
-const RACK_LABELS := {"phillips": "Phillips", "torx": "Torx", "pry": "Pry", "probe": "Tester", "iron": "Iron", "suction": "Suction"}
+const RACK_LABELS := {
+	"phillips": "Phillips", "torx": "Torx", "pry": "Pry", "probe": "Tester",
+	"iron": "Iron", "suction": "Suction", "sponge": "Sponge", "spray": "Spray",
+}
 ## How far a screw must turn, how far to drag to pry or pull, and how long to hold.
 const TWIST_NEEDED := TAU * 0.85
 const PRY_DISTANCE := 80.0
@@ -131,6 +136,8 @@ var readings := {}
 var sticker_loose := false
 var heat := {}
 var flip_at := {}
+var clean_stage = CleanStage.new()
+var trace_stage = TraceStage.new()
 
 
 func _ready() -> void:
@@ -192,6 +199,8 @@ func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
 	device = p_device
 	layout = p_layout
 	session = RepairSession.new(p_device, p_steps)
+	clean_stage.reset()
+	trace_stage.reset()
 	celebrating = false
 	power_time = -1.0
 	flyers.clear()
@@ -245,6 +254,10 @@ func _process(delta: float) -> void:
 			_finish_seat()
 		elif gesture == "solder":
 			_heat_joint(delta)
+	if clean_stage.wants_draw() or str(session.current_step()) == "clean":
+		clean_stage.tick(delta, session)
+	elif session.has_traces() and session.current_step() == "solder":
+		trace_stage.tick(delta, gesture == "trace" and pressing)
 	# A joint left alone cools slowly; nothing is lost, it just needs warming again.
 	for id in heat.keys():
 		if not (gesture == "solder" and gesture_id == id) and not session.joints.get(id, false):
@@ -314,6 +327,8 @@ func _gui_input(event: InputEvent) -> void:
 func _press(point: Vector2) -> void:
 	_end_gesture()
 	gesture_start = point
+	if _press_job(point):
+		return
 	# The tool rack works at every step.
 	for name in RACK:
 		if Reach.rect(layout["tools"][name]).has_point(point):
@@ -486,6 +501,17 @@ func _move(from: Vector2, to: Vector2) -> void:
 					var from_c: Vector2 = Reach.rect(layout["slots"][slot]).get_center()
 					_fly("broken_%s" % id, from_c, Reach.rect(layout["tray"]["discard"]).get_center())
 					_juice(from_c, "pop")
+		"wipe":
+			clean_stage.pointer_move(session, to)
+			if clean_stage.take_cleaned():
+				_progress_made()
+				_juice(to, "wipe")
+				audio.play("snap")
+		"trace":
+			trace_stage.pointer_move(session, to)
+			if trace_stage.take_finished():
+				_progress_made()
+				audio.play("tick")
 		"drag":
 			var playfield: Rect2 = Reach.rect(layout["playfield"])
 			drag_rect.position = Reach.clamp_top_left(to - grab_offset, drag_rect.size, playfield)
@@ -497,6 +523,8 @@ func _move(from: Vector2, to: Vector2) -> void:
 
 
 func _release() -> void:
+	if gesture == "trace":
+		trace_stage.lift()
 	if gesture == "drag":
 		var drop := drag_rect.get_center()
 		var id := gesture_id
@@ -571,6 +599,57 @@ func _release() -> void:
 	_end_gesture()
 	_refresh_hint()
 	queue_redraw()
+
+
+func _press_job(point: Vector2) -> bool:
+	if clean_stage.blocking(session):
+		_press_clean(point)
+		return true
+	if session.current_step() == "solder" and session.has_traces():
+		_press_trace(point)
+		return true
+	return false
+
+
+func _press_clean(point: Vector2) -> void:
+	for name in ["sponge", "spray"]:
+		if layout.get("tools", {}).has(name) and Reach.rect(layout["tools"][name]).has_point(point):
+			_pick_tool(name)
+			return
+	var note := clean_stage.pointer_down(session, point)
+	if note != "":
+		_toast(note)
+		return
+	if clean_stage.take_cleaned():
+		_progress_made()
+		_juice(point, "wipe")
+		audio.play("snap")
+	if clean_stage.phase == "closeup":
+		gesture = "wipe"
+
+
+func _press_trace(point: Vector2) -> void:
+	if TraceStage.SKIP.has_point(point):
+		if session.skip_traces():
+			_progress_made()
+			_juice(point, "snap")
+			audio.play("tick")
+		return
+	for name in RACK:
+		if Reach.rect(layout["tools"][name]).has_point(point):
+			if not _tool_owned(name):
+				_toast("The %s is waiting in the Workshop." % _shop_name(name))
+				return
+			_pick_tool(name)
+			return
+	var note := trace_stage.pointer_down(session, point)
+	if note != "":
+		_toast(note)
+		return
+	gesture = "trace"
+	if trace_stage.take_finished():
+		_progress_made()
+		audio.play("tick")
 
 
 func _end_gesture() -> void:
@@ -1048,6 +1127,8 @@ func _instruction() -> Dictionary:
 		"lift_shield":
 			return {"verb": "LIFT", "text": "Lift the metal shield off the board and set it aside."}
 		"solder":
+			if session.has_traces():
+				return {"verb": "TRACE", "text": "Drag the iron along every line. Skip is free.  (%d left)" % _count_false(session.lines_done)}
 			return {"verb": "HEAT", "text": "Hold the soldering iron on each cracked joint until it glows.  (%d left)" % _count_false(session.joints)}
 		"shield_on":
 			return {"verb": "DRAG", "text": "Set the shield back over the board."}
@@ -1058,7 +1139,7 @@ func _instruction() -> Dictionary:
 		"face_on":
 			return {"verb": "DRAG", "text": "Fit the new %s on the front." % _face_name()}
 		"clean":
-			return {"verb": "SCRUB", "text": "Scrub the dust off the board.  (%d left)" % _count_false(session.grime_done)}
+			return {"verb": "SCRUB", "text": "Clean one piece at a time, with the tool marked on it.  (%d left)" % _count_false(session.grime_done)}
 		"diagnose":
 			var dead := 0
 			for slot in readings.keys():
@@ -1175,6 +1256,7 @@ func _draw() -> void:
 		_draw_tool(Rect2(pointer + Vector2(-50, -96), Vector2(100, 80)), session.tool, true)
 	elif gesture == "drag":
 		pass
+	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -1219,11 +1301,27 @@ func _draw_mat() -> void:
 	Paint.round_outline(self, MAT.grow(-6), 14, Color(1, 1, 1, 0.12), 1.5)
 
 
+func _draw_job() -> void:
+	if session == null:
+		return
+	if clean_stage.wants_draw():
+		clean_stage.draw(self, session, anim_t)
+		if gesture == "wipe":
+			_draw_tool(Rect2(pointer + Vector2(-36, -78), Vector2(120, 64)), session.tool, true)
+	elif session.current_step() == "solder" and session.has_traces():
+		trace_stage.draw(self, session, anim_t)
+		if gesture == "trace":
+			_draw_tool(Rect2(pointer + Vector2(-20, -70), Vector2(110, 56)), "iron", true)
+
+
 func _draw_rack() -> void:
 	# A wooden tool strip along the bottom of the screen.
 	Paint.round_rect(self, RACK_PANEL, 0, Color("6b4a32"), Color("5a3d29"))
 	draw_rect(Rect2(RACK_PANEL.position, Vector2(RACK_PANEL.size.x, 4)), Color(0, 0, 0, 0.25))
-	for name in RACK:
+	var names: Array = RACK
+	if session != null and session.current_step() == "clean" and not session.clean_parts().is_empty():
+		names = ["sponge", "spray"]
+	for name in names:
 		var r: Rect2 = Reach.rect(layout["tools"][name])
 		var active: bool = session.tool == name
 		if not _tool_owned(name):
@@ -1293,6 +1391,16 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			draw_circle(cup_c, 16, Color("c0563f"))
 			draw_circle(cup_c, 11, Color("e07a5f"))
 			draw_circle(cup_c + Vector2(-4, -4), 4, Color(1, 1, 1, 0.35))
+		"sponge":
+			var pad := Rect2(r.position.x + 8, cy - 16, r.size.x * 0.55, 32)
+			Paint.round_rect(self, pad, 12, Color("f2cc8f"), Color("d9b06a"))
+			for i in 3:
+				draw_line(Vector2(pad.position.x + 10 + i * 14, pad.position.y + 6), Vector2(pad.position.x + 10 + i * 14, pad.end.y - 6), Color("c9a24e"), 2.0)
+		"spray":
+			var bottle := Rect2(r.position.x + 10, cy - 16, 28, 32)
+			Paint.round_rect(self, bottle, 8, Color("6f8f9a"), Color("4e6a74"))
+			draw_line(Vector2(bottle.end.x, cy - 4), Vector2(r.end.x - 16, cy - 10), Color("d7e8f5"), 4.0, true)
+			draw_circle(Vector2(r.end.x - 14, cy - 12), 5, Color(1, 1, 1, 0.7))
 		"probe":
 			var meter := Rect2(r.position.x + 4, cy - 18, 30, 36)
 			Paint.round_rect(self, meter, 6, Color("f2cc8f"), Color("d9b06a"))
@@ -1404,11 +1512,12 @@ func _draw_interior() -> void:
 		else:
 			Paint.dashed_round_rect(self, spot.grow(-8), 16, Color(1, 1, 1, 0.35), 2.5)
 			_draw_star(spot.get_center(), 22, Color(1, 1, 1, 0.18))
-	for grime_id in device.get("grime", []):
-		var key := str(grime_id)
-		if session.grime_done.get(key, false):
-			continue
-		_draw_dust(Reach.rect(layout["grime"][key]), key.hash(), clampf(float(dirt.get(key, 1.0)), 0.15, 1.0))
+	if device.get("clean_parts", []).is_empty():
+		for grime_id in device.get("grime", []):
+			var key := str(grime_id)
+			if session.grime_done.get(key, false):
+				continue
+			_draw_dust(Reach.rect(layout["grime"][key]), key.hash(), clampf(float(dirt.get(key, 1.0)), 0.15, 1.0))
 	_draw_joints()
 	# Layer on top of the board: shield, ribbon latches and the battery bay.
 	if session.shield_covering() and not flyers.has("shield") and not (gesture == "drag" and gesture_id == "shield"):
@@ -2046,7 +2155,10 @@ func _phase() -> Dictionary:
 			_count(tally, s.tested)
 			_count(tally, s.broken_out)
 			_count(tally, s.installed)
-			_count(tally, s.joints)
+			if s.has_traces():
+				_count(tally, s.lines_done)
+			else:
+				_count(tally, s.joints)
 			_count_one(tally, s.has_sticker(), s.sticker_on)
 		"Put back":
 			_count_one(tally, s.has_shield(), s.shield_back)

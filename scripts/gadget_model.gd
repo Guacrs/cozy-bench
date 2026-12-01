@@ -155,10 +155,15 @@ func sync(session, twist: Dictionary, seated: Dictionary, dirt: Dictionary, read
 		# Screws in the cover ride along with it.
 		if entry["on_cover"]:
 			holder.visible = cover_t < 0.02
+	var clean_done := true
+	for flag in session.grime_done.values():
+		if not flag:
+			clean_done = false
+			break
 	for gid in grime.keys():
 		var g: Node3D = grime[gid]
 		var amount := clampf(float(dirt.get(gid, 1.0)), 0.0, 1.0)
-		g.visible = not session.grime_done.get(gid, false)
+		g.visible = not clean_done
 		g.scale = Vector3.ONE * (0.5 + 0.5 * amount)
 	for slot in chips.keys():
 		var chip: MeshInstance3D = chips[slot]

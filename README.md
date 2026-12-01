@@ -16,14 +16,15 @@ Art and the little clicks are drawn and synthesized in the project. There are no
 
 1. **Play** opens the day picker. Each day brings 2 or 3 gadgets; the next day opens once today's are all fixed. Day 1 starts with an easy tutorial gadget.
 2. Every gadget arrives with a short **note from its owner** and what's wrong in their words. After power-on there is a **thank-you card** with a tiny animated scene of the gadget back in use.
-3. Tools sit in a **row along the bottom**: Phillips (+) and Torx (star) drivers, a pry tool, a tester, and two tools from the Workshop: a **soldering iron** and a **suction cup**. Each screw needs the driver that fits its head.
+3. Tools sit in a **row along the bottom**: Phillips (+) and Torx (star) drivers, a pry tool, a tester, and two tools from the Workshop: a **soldering iron** and a **suction cup**. Each screw needs the driver that fits its head. While cleaning, that row becomes a **sponge** and a **spray bottle**.
 4. Repairs follow one shared order, done with real hand motions. Gadgets only use the layers they have:
    - **Twist** screws out by circling a finger around each one: counterclockwise to loosen, clockwise to tighten (lefty-loosey, righty-tighty). Turning the wrong way does nothing and just reminds you which way.
    - **Lift** cracked glass or a button plate: hold the suction cup on it, then pull.
    - **Pry** the lid open.
    - **Slide** the battery out, **flick** ribbon-cable latches up, and **lift** the metal shield off.
-   - **Scrub** the dust, **test** each part with the tester, **pull** the dead one and **drag** in the spare. Keyed parts land the wrong way round: **tap** to turn them until the notches match, then **hold** to seat them.
-   - **Hold** the soldering iron on each cracked joint until it glows.
+   - **Clean**, one piece at a time. Each dirty piece slides to the middle of the mat. Grime covers the whole piece; scrubbing back and forth wipes it away and a bar along the bottom fills up. Shells and panels want the sponge, glass and lenses want the spray. The wrong one only leaves a note. At the end of a piece it says **Spotless!**, then the next piece slides in. Between pieces, every dirty part sits on the mat with a little icon of the tool it needs. The sticky note counts them ("Clean 2/6").
+   - **Test** each part with the tester, **pull** the dead one and **drag** in the spare. Keyed parts land the wrong way round: **tap** to turn them until the notches match, then **hold** to seat them.
+   - **Fix the board** by dragging the iron along every line. The header counts how many are left ("6 lines left"). A heat bar under the board is only a picture and can never fail you. Lifting your finger keeps finished lines. **Skip** is always there, free, and nothing can cover it.
    - Press the badge on, then put everything back **in order**: shield, ribbons, battery, lid, screws, new glass. Reaching for something out of order only shows a gentle note.
    - Press and **hold** Power.
    - **3D bench (Lumen Pocket, the tutorial gadget):** the gadget is a real 3D object. Drag anywhere on it to turn it over. Screws hide on the back and the bottom edge, and you can only touch a piece once its side faces you. If you're looking at the wrong side, the card says **TURN** and an arrow shows which way to drag.
@@ -99,9 +100,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`: Godot 
 Devices do not define their own steps. They only add data to `data/devices/`.
 
 1. Copy an existing file. Set a unique `id`, `order`, `day` (1–6, at most three gadgets per day), `name`, a short `flavor`, and a `kind`: `handheld`, `headset`, `capture`, `mic`, `stick`, `gamepad`, `keypad` or `speaker`.
-2. Pick `screws` from the eight spots in `data/layout.json` and `grime` from `g0`–`g2`. Set `screw_head` (`phillips` or `torx`) and optionally `screw_heads` to mix them.
+2. Pick `screws` from the eight spots in `data/layout.json` and `grime` from `g0`–`g2`. Set `screw_head` (`phillips` or `torx`) and optionally `screw_heads` to mix them. Add `clean_parts`: 2 to 6 pieces, each with `id`, `name`, `tool` (`sponge` for a `shell` or `panel`, `spray` for `glass` or a `lens`) and `clean` (the hex color under the grime).
 3. Add one or two broken `parts` in `slot_a`/`slot_b` (add `"keyed": true` for a part that must be turned the right way), and optionally a `healthy` decoy in the other socket.
-4. Optional layers: `face` (`{"id", "name", "style": "screen" | "buttons"}`, needs the suction cup), `battery` (`{"id", "name"}`), `ribbons` (`["r0"]` or `["r0", "r1"]`), `shield: true`, and `solder` (`["j0"]` or `["j0", "j1"]`, needs the iron). An optional `sticker` uses `slot_sticker` only.
+4. Optional layers: `face` (`{"id", "name", "style": "screen" | "buttons"}`, needs the suction cup), `battery` (`{"id", "name"}`), `ribbons` (`["r0"]` or `["r0", "r1"]`), `shield: true`, and `solder` (`["j0"]` or `["j0", "j1"]`, needs the iron). Solder also needs a `traces` block: `joints` (`{"a": [x, y], ...}`, every pair at least 72 px apart, each joint a 72 px target on the board) and `lines` (`[["a", "b"], ...]`, each one long enough to drag). An optional `sticker` uses `slot_sticker` only.
 5. Write the `owner` story: `name`, `color`, a 1–3 line `note`, the `problem` in their words, a `thanks`, and a `scene` (`place`: room, bus, studio, cafe, porch or garden; `time`: day, dusk or night; `fx`: sparkles, rain, hearts, notes, stars or leaves). Keep it cozy: the validator rejects sad or scary words.
 6. Run the tests. They check every hit area exists, is at least 72 px, and never hides another live target; play the repair through; fuzz it for soft-locks; and check the coin economy still pays for every tool in time.
 

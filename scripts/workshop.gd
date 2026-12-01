@@ -9,7 +9,7 @@ const DataBank = preload("res://scripts/data_bank.gd")
 const RepairSession = preload("res://scripts/repair_session.gd")
 
 ## Tools that are on the rack from the very first day.
-const BASIC_TOOLS := ["phillips", "torx", "pry", "probe"]
+const BASIC_TOOLS := ["phillips", "torx", "pry", "probe", "sponge", "spray"]
 const SPOTS := ["lamp", "plant", "mat", "shelf_a", "shelf_b", "shelf_c", "wall"]
 
 

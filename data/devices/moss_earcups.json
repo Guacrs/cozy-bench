@@ -19,6 +19,50 @@
     "g0",
     "g1"
   ],
+  "clean_parts": [
+    {
+      "id": "shell",
+      "name": "Ear Shell",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "7d9a78"
+    },
+    {
+      "id": "cup",
+      "name": "Cup Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "e7d3b0"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "band",
+      "name": "Band Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "e7d3b0"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "pad",
+      "name": "Pad",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "e7d3b0"
+    }
+  ],
   "parts": [
     {
       "id": "band_spring",

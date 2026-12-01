@@ -22,6 +22,50 @@
     "g1",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "case",
+      "name": "Case",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "e07a5f"
+    },
+    {
+      "id": "plate",
+      "name": "Back Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f2cc8f"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "bezel",
+      "name": "Bezel",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f2cc8f"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "chin",
+      "name": "Chin",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f2cc8f"
+    }
+  ],
   "parts": [
     {
       "id": "glow_cell",

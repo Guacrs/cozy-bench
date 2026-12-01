@@ -22,6 +22,50 @@
   "grime": [
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "housing",
+      "name": "Housing",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "6f8f9a"
+    },
+    {
+      "id": "plate",
+      "name": "Port Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f0d7a8"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "bezel",
+      "name": "Bezel",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f0d7a8"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "foot",
+      "name": "Foot",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f0d7a8"
+    }
+  ],
   "parts": [
     {
       "id": "port_board",

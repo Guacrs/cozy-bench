@@ -9,7 +9,7 @@ extends RefCounted
 ## suction cup lifts cracked glass. Nothing ever fails for good; a wrong move is
 ## just refused and counted as a slip, and an out-of-order move gets a gentle note.
 
-const TOOLS := ["hand", "phillips", "torx", "pry", "probe", "iron", "suction"]
+const TOOLS := ["hand", "phillips", "torx", "pry", "probe", "iron", "suction", "sponge", "spray"]
 const SOCKETS := ["slot_a", "slot_b"]
 
 var device: Dictionary
@@ -27,6 +27,8 @@ var installed := {}
 ## The value is 1 while the notch is on the wrong side, 0 once it lines up.
 var loose := {}
 var joints := {}
+## Trace lines on the board, keyed by their index. Lifting a finger never clears these.
+var lines_done := {}
 var face_out := false
 var face_in := false
 var battery_out := false
@@ -48,8 +50,19 @@ func _init(p_device: Dictionary, p_steps: Array) -> void:
 	for id in device.get("screws", []):
 		screws_out[str(id)] = false
 		screws_in[str(id)] = false
-	for id in device.get("grime", []):
-		grime_done[str(id)] = false
+	var pieces: Array = device.get("clean_parts", [])
+	if not pieces.is_empty():
+		for part in pieces:
+			grime_done[str(part.get("id", ""))] = false
+	else:
+		for id in device.get("grime", []):
+			grime_done[str(id)] = false
+	var trace = device.get("traces", {})
+	if trace is Dictionary:
+		var index := 0
+		for _line in trace.get("lines", []):
+			lines_done[str(index)] = false
+			index += 1
 	for part in device.get("parts", []):
 		var part_id := str(part.get("id", ""))
 		broken_out[part_id] = false
@@ -131,6 +144,8 @@ func tool_for_step() -> String:
 			return "probe"
 		"solder":
 			return "iron"
+		"clean":
+			return clean_tool(next_clean_id())
 		"face_off":
 			return "suction"
 	return "hand"
@@ -285,13 +300,100 @@ func lift_shield() -> bool:
 	return true
 
 
+func clean_parts() -> Array:
+	var raw = device.get("clean_parts", [])
+	return raw if raw is Array else []
+
+
+func clean_part(id: String) -> Dictionary:
+	for part in clean_parts():
+		if str(part.get("id", "")) == id:
+			return part
+	return {}
+
+
+## The cleaner this piece wants, or "" when it is just a dust speck.
+func clean_tool(id: String) -> String:
+	var part := clean_part(id)
+	if part.is_empty():
+		return ""
+	return str(part.get("tool", "sponge"))
+
+
+func next_clean_id() -> String:
+	for part in clean_parts():
+		var id := str(part.get("id", ""))
+		if grime_done.has(id) and not grime_done[id]:
+			return id
+	for id in grime_done.keys():
+		if not grime_done[id]:
+			return str(id)
+	return ""
+
+
 func clean(id: String) -> bool:
 	if current_step() != "clean":
 		return false
 	if not grime_done.has(id) or grime_done[id]:
 		return false
+	var need := clean_tool(id)
+	if need != "" and tool != need:
+		return false
 	grime_done[id] = true
 	return true
+
+
+func has_traces() -> bool:
+	return not lines_done.is_empty()
+
+
+func trace_lines() -> Array:
+	var spec = device.get("traces", {})
+	if spec is Dictionary:
+		return spec.get("lines", [])
+	return []
+
+
+func trace_joints() -> Dictionary:
+	var spec = device.get("traces", {})
+	if spec is Dictionary and spec.get("joints", {}) is Dictionary:
+		return spec["joints"]
+	return {}
+
+
+func trace_joint(id: String) -> Vector2:
+	var raw = trace_joints().get(id, null)
+	if raw is Array and raw.size() >= 2:
+		return Vector2(float(raw[0]), float(raw[1]))
+	return Vector2.ZERO
+
+
+## Marks one line done. The iron has to be in hand; Skip does not use this.
+func finish_line(index: int) -> bool:
+	if current_step() != "solder" or tool != "iron":
+		return false
+	var key := str(index)
+	if not lines_done.has(key) or lines_done[key]:
+		return false
+	lines_done[key] = true
+	if _all_true(lines_done):
+		_seal_joints()
+	return true
+
+
+## Finishes the board no matter which tool is in hand. Nothing can block it.
+func skip_traces() -> bool:
+	if current_step() != "solder" or lines_done.is_empty():
+		return false
+	for key in lines_done.keys():
+		lines_done[key] = true
+	_seal_joints()
+	return true
+
+
+func _seal_joints() -> void:
+	for key in joints.keys():
+		joints[key] = true
 
 
 ## Touch a socket with the tester probe. Returns the reading: "dead", "ok", or "" if refused.
@@ -487,10 +589,12 @@ func hint() -> Dictionary:
 		"lift_shield":
 			return {"target": "shield", "tool": need, "text": "Lift the metal shield off and set it aside."}
 		"clean":
-			for id in device.get("grime", []):
-				var grime_id := str(id)
-				if not grime_done[grime_id]:
-					return {"target": "grime_%s" % grime_id, "tool": need, "text": "Scrub the highlighted dust."}
+			var piece_id := next_clean_id()
+			if piece_id != "":
+				var piece := clean_part(piece_id)
+				var piece_name := str(piece.get("name", "piece"))
+				var verb := "Spray and wipe" if need == "spray" else "Scrub"
+				return {"target": "grime_%s" % piece_id, "tool": need if need != "" else "hand", "text": "%s the %s." % [verb, piece_name]}
 		"diagnose":
 			for slot in sockets():
 				if not tested[slot]:
@@ -510,6 +614,10 @@ func hint() -> Dictionary:
 				if not installed[part_id]:
 					return {"target": "good_%s" % part_id, "tool": need, "text": "Snap in a new %s." % str(part.get("name", "part"))}
 		"solder":
+			if has_traces():
+				for index in lines_done.size():
+					if not lines_done[str(index)]:
+						return {"target": "line_%d" % index, "tool": need, "text": "Drag the iron along this line. Skip is there if you want it."}
 			for id in device.get("solder", []):
 				if not joints[str(id)]:
 					return {"target": "joint_%s" % str(id), "tool": need, "text": "Hold the iron on this joint until it glows."}
@@ -560,6 +668,10 @@ static func _tool_name(name: String) -> String:
 			return "soldering iron"
 		"suction":
 			return "suction cup"
+		"sponge":
+			return "sponge"
+		"spray":
+			return "spray bottle"
 	return "bare hand"
 
 
@@ -588,6 +700,8 @@ func _done(step: String) -> bool:
 					return false
 			return not device.get("parts", []).is_empty()
 		"solder":
+			if has_traces():
+				return _all_true(lines_done)
 			return _none_or_all(joints)
 		"place_sticker":
 			return (not has_sticker()) or sticker_on

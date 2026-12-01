@@ -25,6 +25,50 @@
     "g1",
     "g2"
   ],
+  "clean_parts": [
+    {
+      "id": "shell",
+      "name": "Shell",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "c9869a"
+    },
+    {
+      "id": "plate",
+      "name": "Back Plate",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f3e1c7"
+    },
+    {
+      "id": "window",
+      "name": "Window",
+      "tool": "spray",
+      "shape": "glass",
+      "clean": "d7e8f5"
+    },
+    {
+      "id": "bezel",
+      "name": "Bezel",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f3e1c7"
+    },
+    {
+      "id": "lens",
+      "name": "Lens",
+      "tool": "spray",
+      "shape": "lens",
+      "clean": "c9d6ee"
+    },
+    {
+      "id": "grip",
+      "name": "Grip",
+      "tool": "sponge",
+      "shape": "panel",
+      "clean": "f3e1c7"
+    }
+  ],
   "parts": [
     {
       "id": "face_cluster",
