@@ -40,5 +40,17 @@
     "id": "desk_clip",
     "name": "Desk Clip",
     "slot": "slot_b"
+  },
+  "owner": {
+    "name": "Bram",
+    "color": "7d9a78",
+    "note": "Good day! I read bedtime quests for my game club.\nWe meet every Thursday with cocoa.",
+    "problem": "My voice comes out all crackly, like a campfire.",
+    "thanks": "Clear as a bell! Thursday's story was the best one yet.",
+    "scene": {
+      "place": "cafe",
+      "time": "night",
+      "fx": "notes"
+    }
   }
 }

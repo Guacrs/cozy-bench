@@ -47,5 +47,17 @@
     "id": "rumble_motor",
     "name": "Rumble Motor",
     "slot": "slot_a"
+  },
+  "owner": {
+    "name": "Hollis",
+    "color": "e07a5f",
+    "note": "Hello! My two kids and I share this pad for co-op games.\nIt has seen a lot of happy snack crumbs.",
+    "problem": "The face buttons feel mushy and the rumble went quiet.",
+    "thanks": "We beat the last level together! Rumble and all. Thank you!",
+    "scene": {
+      "place": "garden",
+      "time": "day",
+      "fx": "leaves"
+    }
   }
 }

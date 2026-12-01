@@ -35,5 +35,17 @@
     "id": "cushion_ring",
     "name": "Cushion Ring",
     "slot": "slot_a"
+  },
+  "owner": {
+    "name": "Oren",
+    "color": "6f8f9a",
+    "note": "Hello! I wear these for rainy-day puzzle games.\nThey usually sound like a little forest.",
+    "problem": "The band went floppy and keeps sliding off my head.",
+    "thanks": "Snug and humming again. The rain sounds extra cozy now.",
+    "scene": {
+      "place": "room",
+      "time": "night",
+      "fx": "rain"
+    }
   }
 }

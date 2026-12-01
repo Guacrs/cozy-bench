@@ -38,5 +38,17 @@
     "id": "signal_chip",
     "name": "Signal Chip",
     "slot": "slot_b"
+  },
+  "owner": {
+    "name": "Tamsin",
+    "color": "e6a23c",
+    "note": "Hi! I stream slow fishing games to my grandma.\nShe likes to cheer when I catch a big one.",
+    "problem": "The picture freezes whenever I wiggle the cable.",
+    "thanks": "Grandma saw my biggest fish yet! She says hello and thank you.",
+    "scene": {
+      "place": "studio",
+      "time": "dusk",
+      "fx": "hearts"
+    }
   }
 }

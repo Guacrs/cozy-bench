@@ -44,5 +44,17 @@
   "screw_heads": {
     "s6": "phillips",
     "s7": "phillips"
+  },
+  "owner": {
+    "name": "Wren",
+    "color": "a9b8e0",
+    "note": "Hey! This stick lives on the porch for summer tournaments.\nThe whole street comes to play.",
+    "problem": "Two buttons just stopped clicking in the middle of a match.",
+    "thanks": "Click, click, click! The porch tournament is back on.",
+    "scene": {
+      "place": "porch",
+      "time": "dusk",
+      "fx": "stars"
+    }
   }
 }
