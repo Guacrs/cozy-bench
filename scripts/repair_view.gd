@@ -10,6 +10,8 @@ const DeviceArt = preload("res://scripts/device_art.gd")
 const AudioFx = preload("res://scripts/audio_fx.gd")
 const Paint = preload("res://scripts/paint.gd")
 const StoryScene = preload("res://scripts/story_scene.gd")
+const Workshop = preload("res://scripts/workshop.gd")
+const PolishView = preload("res://scripts/polish_view.gd")
 
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
@@ -18,20 +20,29 @@ const MOSS := Color("6e8b74")
 const MAT := Rect2(24, 96, 800, 600)
 const ORGANIZER := Rect2(848, 96, 408, 600)
 const CARD := Rect2(40, 584, 768, 102)
-const RACK_PANEL := Rect2(30, 100, 116, 408)
+const RACK_PANEL := Rect2(30, 96, 116, 482)
 const STEP_LABELS := {
 	"unscrew": "Unscrew",
+	"face_off": "Front",
 	"open_shell": "Open",
+	"battery_out": "Battery",
+	"unclip_ribbons": "Ribbons",
+	"lift_shield": "Shield",
 	"clean": "Clean",
 	"diagnose": "Test",
 	"swap_parts": "Swap",
+	"solder": "Solder",
 	"place_sticker": "Badge",
+	"shield_on": "Shield",
+	"clip_ribbons": "Ribbons",
+	"battery_in": "Battery",
 	"close_shell": "Close",
 	"rescrew": "Screws",
+	"face_on": "Front",
 	"power_on": "Power",
 }
-const RACK := ["phillips", "torx", "pry", "probe"]
-const RACK_LABELS := {"phillips": "Phillips", "torx": "Torx", "pry": "Pry", "probe": "Tester"}
+const RACK := ["phillips", "torx", "pry", "probe", "iron", "suction"]
+const RACK_LABELS := {"phillips": "Phillips", "torx": "Torx", "pry": "Pry", "probe": "Tester", "iron": "Iron", "suction": "Suction"}
 ## How far a screw must turn, how far to drag to pry or pull, and how long to hold.
 const TWIST_NEEDED := TAU * 0.85
 const PRY_DISTANCE := 80.0
@@ -40,6 +51,14 @@ const SWIPE_DISTANCE := 60.0
 const SCRUB_PER_PIXEL := 1.0 / 260.0
 const HOLD_BADGE := 0.6
 const HOLD_POWER := 0.5
+## The suction cup grabs after a short hold; a keyed part seats after a longer one.
+const HOLD_SUCTION := 0.35
+const HOLD_SEAT := 0.5
+const TAP_TIME := 0.3
+## Seconds of iron on a joint before the solder flows, and how far a latch flicks.
+const SOLDER_TIME := 1.2
+const FLICK_DISTANCE := 40.0
+const SHIELD_SNAP := 170.0
 ## Pointers stay hidden after the first repair until the player pauses this long.
 const IDLE_BEFORE_HELP := 6.0
 
@@ -65,6 +84,8 @@ var arrival_portrait: Control
 var story: Control
 var thanks_label: Label
 var pending_intro := false
+var offer: Control
+var polish: Control
 var shake_offset := Vector2.ZERO
 var celebrating := false
 var pulse := 0.0
@@ -77,6 +98,7 @@ var flyers := {}
 var tutorial := false
 var last_progress := 0.0
 var earned_stars := 3
+var earned_coins := 0
 var _celebrate_tween: Tween
 
 # Gesture state. One finger does one thing at a time.
@@ -97,6 +119,8 @@ var seated := {}
 var dirt := {}
 var readings := {}
 var sticker_loose := false
+var heat := {}
+var flip_at := {}
 
 
 func _ready() -> void:
@@ -146,6 +170,10 @@ func _ready() -> void:
 	_build_overlay()
 	_build_intro()
 	_build_arrival()
+	_build_offer()
+	polish = PolishView.new()
+	polish.finished.connect(_on_polished)
+	add_child(polish)
 
 
 func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
@@ -164,9 +192,13 @@ func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
 	for id in device.get("grime", []):
 		dirt[str(id)] = 1.0
 	sticker_loose = false
+	heat.clear()
+	flip_at.clear()
 	_end_gesture()
 	toast_text = ""
 	overlay.visible = false
+	offer.visible = false
+	polish.visible = false
 	title_label.text = str(device.get("name", ""))
 	visible = true
 	var progress := get_node_or_null("/root/Progress")
@@ -193,12 +225,20 @@ func _process(delta: float) -> void:
 	pulse = 0.5 + 0.5 * sin(anim_t * 4.5)
 	if arrival.visible:
 		arrival_portrait.queue_redraw()
-	if pressing and (gesture == "press_badge" or gesture == "hold_power"):
+	if pressing and gesture in ["press_badge", "hold_power", "suction", "seat", "solder", "latch"]:
 		hold_time += delta
 		if gesture == "press_badge" and hold_time >= HOLD_BADGE:
 			_finish_badge()
 		elif gesture == "hold_power" and hold_time >= HOLD_POWER:
 			_finish_power()
+		elif gesture == "seat" and hold_time >= HOLD_SEAT:
+			_finish_seat()
+		elif gesture == "solder":
+			_heat_joint(delta)
+	# A joint left alone cools slowly; nothing is lost, it just needs warming again.
+	for id in heat.keys():
+		if not (gesture == "solder" and gesture_id == id) and not session.joints.get(id, false):
+			heat[id] = maxf(0.0, float(heat[id]) - delta * 0.35)
 	queue_redraw()
 
 
@@ -208,6 +248,12 @@ func _now() -> float:
 
 ## Called for Android Back. The how-to card closes first; otherwise leave the bench.
 func go_back() -> void:
+	if polish.visible:
+		polish.go_back()
+		return
+	if offer.visible:
+		_skip_polish()
+		return
 	if arrival.visible:
 		_dismiss_arrival()
 		return
@@ -236,7 +282,7 @@ func _dismiss_intro() -> void:
 # ---------------------------------------------------------------- input
 
 func _gui_input(event: InputEvent) -> void:
-	if session == null or celebrating or overlay.visible or intro.visible or arrival.visible:
+	if session == null or celebrating or overlay.visible or intro.visible or arrival.visible or offer.visible:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
@@ -261,6 +307,9 @@ func _press(point: Vector2) -> void:
 	# The tool rack works at every step.
 	for name in RACK:
 		if Reach.rect(layout["tools"][name]).has_point(point):
+			if not _tool_owned(name):
+				_toast("The %s is waiting in the Workshop." % _shop_name(name))
+				return
 			_pick_tool(name)
 			return
 	var step: String = session.current_step()
@@ -305,13 +354,7 @@ func _press(point: Vector2) -> void:
 		gesture = "pull"
 		gesture_id = hit.trim_prefix("broken_")
 	elif hit.begins_with("good_") or hit == "sticker":
-		for target in targets:
-			if str(target["id"]) == hit:
-				gesture = "drag"
-				gesture_id = hit
-				drag_rect = target["rect"]
-				grab_offset = point - drag_rect.position
-				break
+		_begin_drag(hit, targets, point)
 		if hit.begins_with("good_"):
 			session.hold_good(hit.trim_prefix("good_"))
 		else:
@@ -320,10 +363,93 @@ func _press(point: Vector2) -> void:
 	elif hit == "power":
 		gesture = "hold_power"
 		hold_time = 0.0
+	elif hit == "face":
+		if step == "face_off":
+			if session.tool != "suction":
+				_slip("The %s is stuck on with soft glue. The suction cup lifts it." % _face_name())
+				return
+			gesture = "suction"
+			gesture_id = hit
+		else:
+			_begin_drag(hit, targets, point)
+	elif hit == "battery":
+		if step == "battery_out":
+			gesture = "lift"
+			gesture_id = hit
+		else:
+			_begin_drag(hit, targets, point)
+	elif hit == "shield":
+		if step == "lift_shield":
+			gesture = "lift"
+			gesture_id = hit
+		else:
+			_begin_drag(hit, targets, point)
+	elif hit.begins_with("ribbon_"):
+		gesture = "flick" if step == "unclip_ribbons" else "latch"
+		gesture_id = hit.trim_prefix("ribbon_")
+	elif hit.begins_with("joint_"):
+		if session.tool != "iron":
+			_slip("That joint needs warming. Pick up the soldering iron.")
+			return
+		gesture = "solder"
+		gesture_id = hit.trim_prefix("joint_")
+		heat[gesture_id] = float(heat.get(gesture_id, 0.0))
+	elif hit.begins_with("turn_") or hit.begins_with("seat_"):
+		gesture = "seat"
+		gesture_id = hit.substr(5)
+
+
+func _begin_drag(hit: String, targets: Array, point: Vector2) -> void:
+	for target in targets:
+		if str(target["id"]) == hit:
+			gesture = "drag"
+			gesture_id = hit
+			drag_rect = target["rect"]
+			# Big pieces shrink to a hand-held size while carried.
+			if hit == "shield":
+				drag_rect = Rect2(point - Vector2(100, 60), Vector2(200, 120))
+			grab_offset = point - drag_rect.position
+			break
+	audio.play("ui")
 
 
 func _move(from: Vector2, to: Vector2) -> void:
 	match gesture:
+		"suction":
+			if hold_time < HOLD_SUCTION:
+				if gesture_start.distance_to(to) > 24.0:
+					_end_gesture()
+					_toast("Let the cup grab on for a moment, then pull.")
+					boost_until = _now() + 2.5
+			elif gesture_start.distance_to(to) >= PULL_DISTANCE:
+				_end_gesture()
+				if session.remove_face():
+					_progress_made()
+					var at: Vector2 = Reach.rect(layout["face"]).get_center()
+					_fly("face", at, Reach.rect(layout["tray"]["discard"]).get_center())
+					_juice(at, "pop")
+		"lift":
+			if gesture_start.distance_to(to) >= PULL_DISTANCE:
+				var id := gesture_id
+				_end_gesture()
+				if id == "battery" and session.remove_battery():
+					_progress_made()
+					_fly("battery", Reach.rect(layout["battery"]).get_center(), Reach.rect(layout["tray"]["battery"]).get_center())
+					_juice(Reach.rect(layout["battery"]).get_center(), "pop")
+				elif id == "shield" and session.lift_shield():
+					_progress_made()
+					_fly("shield", Reach.rect(layout["shield"]).get_center(), Reach.rect(layout["shield_park"]).get_center())
+					_juice(Reach.rect(layout["shield"]).get_center(), "pop")
+		"flick":
+			if gesture_start.distance_to(to) >= FLICK_DISTANCE:
+				var id := gesture_id
+				_end_gesture()
+				if session.unclip(id):
+					_progress_made()
+					_juice(Reach.rect(layout["ribbons"][id]).get_center(), "tick")
+		"seat":
+			if gesture_start.distance_to(to) > 28.0:
+				_end_gesture()
 		"twist":
 			_twist_to(to)
 		"scrub":
@@ -364,7 +490,25 @@ func _release() -> void:
 	if gesture == "drag":
 		var drop := drag_rect.get_center()
 		var id := gesture_id
-		if id.begins_with("good_"):
+		if id == "face":
+			if _near_rect(drop, Reach.rect(layout["face"]), 150.0) and session.place_face():
+				_progress_made()
+				_juice(Reach.rect(layout["face"]).get_center(), "snap")
+			else:
+				_slip("The new %s goes on the front of the case." % _face_name())
+		elif id == "battery":
+			if _near_rect(drop, Reach.rect(layout["battery"]), 130.0) and session.insert_battery():
+				_progress_made()
+				_juice(Reach.rect(layout["battery"]).get_center(), "snap")
+			else:
+				_slip("The battery slides into the bay on the shield.")
+		elif id == "shield":
+			if _near_rect(drop, Reach.rect(layout["shield"]), SHIELD_SNAP) and session.place_shield():
+				_progress_made()
+				_juice(Reach.rect(layout["shield"]).get_center(), "snap")
+			else:
+				_slip("The shield sits back over the board.")
+		elif id.begins_with("good_"):
 			var part_id := id.trim_prefix("good_")
 			var slot_name: String = session.part_slot(part_id)
 			if _near_slot(drop, slot_name) and session.place_good(part_id, slot_name):
@@ -392,6 +536,28 @@ func _release() -> void:
 	elif gesture == "pull" and pointer.distance_to(gesture_start) < 12.0:
 		_toast("Drag the dead part out of its socket.")
 		boost_until = _now() + 2.5
+	elif gesture == "lift" and pointer.distance_to(gesture_start) < 12.0:
+		_toast("Drag it out." if gesture_id == "battery" else "Drag the shield off to the side.")
+		boost_until = _now() + 2.5
+	elif gesture == "flick":
+		_toast("Flick the latch: drag up from it.")
+		boost_until = _now() + 2.5
+	elif gesture == "latch":
+		var id := gesture_id
+		if Reach.rect(layout["ribbons"][id]).grow(30).has_point(pointer) and session.clip(id):
+			_progress_made()
+			_juice(Reach.rect(layout["ribbons"][id]).get_center(), "snap")
+	elif gesture == "suction" and hold_time < HOLD_SUCTION:
+		_toast("Hold the cup on the glass a moment, then pull it away.")
+		boost_until = _now() + 2.5
+	elif gesture == "seat" and hold_time < TAP_TIME:
+		var id := gesture_id
+		if session.rotate_part(id):
+			flip_at[id] = _now()
+			audio.play("tick")
+			_progress_made()
+	elif gesture == "solder" and not session.joints.get(gesture_id, false):
+		_toast("Keep the iron on the joint until it glows.")
 	_end_gesture()
 	_refresh_hint()
 	queue_redraw()
@@ -402,6 +568,29 @@ func _end_gesture() -> void:
 	gesture_id = ""
 	has_angle = false
 	hold_time = 0.0
+
+
+func _tool_owned(name: String) -> bool:
+	var progress := get_node_or_null("/root/Progress")
+	return progress == null or progress.has_tool(name)
+
+
+func _shop() -> Dictionary:
+	var catalog := get_node_or_null("/root/Catalog")
+	return catalog.get("shop") if catalog != null else {}
+
+
+func _shop_name(id: String) -> String:
+	return Workshop.tool_name(_shop(), id)
+
+
+## The color of a decoration on a bench spot, or the fallback when the spot is empty.
+func _decor_color(spot: String, fallback: Color) -> Color:
+	var progress := get_node_or_null("/root/Progress")
+	if progress == null or not progress.decor.has(spot):
+		return fallback
+	var entry := Workshop.item(_shop(), str(progress.decor[spot]))
+	return Color.html(str(entry.get("color", fallback.to_html(false))))
 
 
 func _pick_tool(name: String) -> void:
@@ -419,8 +608,27 @@ func _missed(point: Vector2) -> void:
 			if not bool(part.get("faulty", false)) and Reach.rect(layout["slots"][slot]).has_point(point):
 				_slip("That %s tested fine. Leave it in." % str(part.get("name", "part")))
 				return
+	# Reaching for something that comes later (or earlier) gets a gentle note, never a slip.
+	for other in session.steps:
+		var name := str(other)
+		if name == step or session._done(name):
+			continue
+		for r in RepairBoard.rects_for_step(device, layout, name):
+			if r.has_point(point):
+				_toast(_order_note(step))
+				boost_until = _now() + 2.5
+				return
 	if _over_tray(point) and step != "swap_parts" and step != "place_sticker":
 		_toast("New parts wait in the tray until the old ones are out.")
+
+
+func _order_note(step: String) -> String:
+	var catalog := get_node_or_null("/root/Catalog")
+	if catalog != null:
+		var notes: Dictionary = catalog.get("order_notes")
+		if notes.has(step):
+			return str(notes[step])
+	return "One thing at a time. The card at the bottom says what's next."
 
 
 func _begin_twist(id: String) -> void:
@@ -511,6 +719,45 @@ func _finish_badge() -> void:
 		_refresh_hint()
 
 
+func _finish_seat() -> void:
+	var id := gesture_id
+	_end_gesture()
+	pressing = false
+	if session.seat_part(id):
+		_progress_made()
+		_juice(Reach.rect(layout["slots"][session.part_slot(id)]).get_center(), "snap")
+	elif session.loose.has(id):
+		# Gentle: not a slip, just a nudge to turn it.
+		_toast("The notch is on the other side. Tap the part to turn it first.")
+		boost_until = _now() + 3.0
+
+
+func _heat_joint(delta: float) -> void:
+	var id := gesture_id
+	var spot: Rect2 = Reach.rect(layout["joints"][id])
+	if not spot.grow(26).has_point(pointer):
+		return
+	heat[id] = minf(1.0, float(heat.get(id, 0.0)) + delta / SOLDER_TIME)
+	if int(float(heat[id]) * 6.0) != int((float(heat[id]) - delta / SOLDER_TIME) * 6.0):
+		audio.play("tick")
+	if float(heat[id]) >= 1.0:
+		_end_gesture()
+		if session.solder(id):
+			heat[id] = 1.0
+			_progress_made()
+			_juice(spot.get_center(), "snap")
+
+
+func _face_name() -> String:
+	if not session.has_face():
+		return "glass"
+	return str(device["face"].get("name", "glass")).to_lower()
+
+
+func _near_rect(point: Vector2, r: Rect2, reach: float) -> bool:
+	return point.distance_to(r.get_center()) <= reach
+
+
 func _finish_power() -> void:
 	_end_gesture()
 	pressing = false
@@ -588,8 +835,9 @@ func _celebrate() -> void:
 	power_time = _now()
 	earned_stars = session.stars()
 	var progress := get_node_or_null("/root/Progress")
+	earned_coins = 0
 	if progress != null:
-		progress.mark_complete(str(device.get("id", "")), earned_stars)
+		earned_coins = progress.finish_repair(str(device.get("id", "")), earned_stars, _shop())
 	var body: Rect2 = Reach.rect(layout["device_body"])
 	audio.play("power")
 	confetti.position = body.get_center() + Vector2(0, -40)
@@ -610,12 +858,84 @@ func _celebrate() -> void:
 	_celebrate_tween.tween_interval(1.4)
 	_celebrate_tween.tween_callback(func() -> void:
 		if visible and celebrating:
-			overlay.visible = true
+			offer.visible = true
 	)
+
+
+## After power-on: an optional polish step, then the thank-you card.
+func _start_polish() -> void:
+	offer.visible = false
+	audio.play("ui")
+	polish.start(device, layout, _shop().get("polish", {}))
+
+
+func _skip_polish() -> void:
+	offer.visible = false
+	_show_thanks()
+
+
+func _on_polished(look: Dictionary, polished: bool) -> void:
+	var progress := get_node_or_null("/root/Progress")
+	var id := str(device.get("id", ""))
+	if polished and progress != null:
+		if progress.look_for(id).is_empty():
+			var bonus := int(_shop().get("coins", {}).get("polish", 0))
+			progress.coins += bonus
+			earned_coins += bonus
+		progress.save_look(id, look)
+	_show_thanks()
+
+
+func _show_thanks() -> void:
+	var progress := get_node_or_null("/root/Progress")
+	var look: Dictionary = progress.look_for(str(device.get("id", ""))) if progress != null else {}
+	story.device = DeviceArt.with_look(device, look)
+	overlay_sub.text = _result_text()
+	overlay.visible = true
+
+
+func _build_offer() -> void:
+	var parts := _card_shell()
+	offer = parts[0]
+	var box: VBoxContainer = parts[1]
+	var title := Label.new()
+	title.text = "It works! Give it a little shine?"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", Paint.bold())
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", INK)
+	box.add_child(title)
+	var sub := Label.new()
+	sub.text = "Optional: wipe the case, pick a paint color, add stickers."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 19)
+	sub.add_theme_color_override("font_color", Color("8c5a32"))
+	box.add_child(sub)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 16)
+	box.add_child(buttons)
+	var skip := Button.new()
+	skip.text = "Skip for now"
+	skip.custom_minimum_size = Vector2(220, 72)
+	skip.pressed.connect(_skip_polish)
+	buttons.add_child(skip)
+	var go := Button.new()
+	go.text = "Polish it"
+	go.custom_minimum_size = Vector2(220, 72)
+	go.add_theme_stylebox_override("normal", _primary_box(Color("e07a5f")))
+	go.add_theme_stylebox_override("hover", _primary_box(Color("e07a5f").lightened(0.1)))
+	go.add_theme_stylebox_override("pressed", _primary_box(Color("e07a5f").darkened(0.15)))
+	go.add_theme_color_override("font_color", CREAM)
+	go.add_theme_color_override("font_hover_color", CREAM)
+	go.pressed.connect(_start_polish)
+	buttons.add_child(go)
 
 
 func _result_text() -> String:
 	var lines: Array = []
+	if earned_coins > 0:
+		lines.append("+%d coins for the workshop" % earned_coins)
 	if earned_stars < 3:
 		if session.hints_used > 0:
 			lines.append("Fix it without pressing Hint for another star.")
@@ -640,7 +960,7 @@ func _has_unrepaired_other() -> bool:
 		return false
 	for d in catalog.devices:
 		var id := str(d.get("id", ""))
-		if id != str(device.get("id", "")) and not progress.is_complete(id):
+		if id != str(device.get("id", "")) and not progress.is_complete(id) and Workshop.playable(d, catalog.devices, progress.completed, progress.owned):
 			return true
 	return false
 
@@ -665,12 +985,7 @@ func _refresh_hint() -> void:
 
 
 func _visible_steps() -> Array:
-	var out: Array = []
-	for step in session.steps:
-		if str(step) == "place_sticker" and not session.has_sticker():
-			continue
-		out.append(str(step))
-	return out
+	return session.active_steps()
 
 
 func _count_false(flags: Dictionary) -> int:
@@ -688,8 +1003,26 @@ func _instruction() -> Dictionary:
 	match step:
 		"unscrew":
 			return {"verb": "TWIST", "text": "Unscrew it. Match each driver to the screw head.  (%d left)" % _count_false(session.screws_out)}
+		"face_off":
+			return {"verb": "LIFT", "text": "Lift off the cracked %s: hold the suction cup on it, then pull." % _face_name()}
 		"open_shell":
 			return {"verb": "PRY", "text": "Pry the lid open: pry tool, then drag on the case."}
+		"battery_out":
+			return {"verb": "SLIDE", "text": "Battery out first: drag it out of its bay."}
+		"unclip_ribbons":
+			return {"verb": "FLICK", "text": "Flick each ribbon latch up to free the cables.  (%d left)" % _count_false(session.ribbons_open)}
+		"lift_shield":
+			return {"verb": "LIFT", "text": "Lift the metal shield off the board and set it aside."}
+		"solder":
+			return {"verb": "HEAT", "text": "Hold the soldering iron on each cracked joint until it glows.  (%d left)" % _count_false(session.joints)}
+		"shield_on":
+			return {"verb": "DRAG", "text": "Set the shield back over the board."}
+		"clip_ribbons":
+			return {"verb": "PRESS", "text": "Press each ribbon latch back down.  (%d left)" % _count_false(session.ribbons_shut)}
+		"battery_in":
+			return {"verb": "SLIDE", "text": "Slide the battery back into its bay."}
+		"face_on":
+			return {"verb": "DRAG", "text": "Fit the new %s on the front." % _face_name()}
 		"clean":
 			return {"verb": "SCRUB", "text": "Scrub the dust off the board.  (%d left)" % _count_false(session.grime_done)}
 		"diagnose":
@@ -702,6 +1035,12 @@ func _instruction() -> Dictionary:
 			for part in device.get("parts", []):
 				if not session.broken_out.get(str(part.get("id", "")), false):
 					return {"verb": "PULL", "text": "Pull the dead %s out of its socket." % str(part.get("name", "part"))}
+			for part in device.get("parts", []):
+				var pid := str(part.get("id", ""))
+				if session.loose.has(pid):
+					if int(session.loose[pid]) != 0:
+						return {"verb": "TURN", "text": "Tap the %s to turn it until the notches match." % str(part.get("name", "part"))}
+					return {"verb": "HOLD", "text": "Notches match. Press and hold to seat the %s." % str(part.get("name", "part"))}
 			for part in device.get("parts", []):
 				if not session.installed.get(str(part.get("id", "")), false):
 					return {"verb": "DRAG", "text": "Fit the new %s from the tray." % str(part.get("name", "part"))}
@@ -738,7 +1077,7 @@ func _on_reset_pressed() -> void:
 	var result: String = session.reset_parts()
 	audio.play("ui")
 	if result == "sealed":
-		_toast("The lid is closed, so the new parts stay put.")
+		_toast("The new parts are sealed in now, so they stay put.")
 	elif result == "returned" or sticker_loose:
 		sticker_loose = false
 		_toast("New parts are back in the tray.")
@@ -769,6 +1108,8 @@ func _draw() -> void:
 	if session.powered:
 		Paint.glow(self, body.get_center(), 420, Color(1.0, 0.86, 0.5, 0.35 * minf(1.0, (_now() - power_time) * 2.0)))
 	DeviceArt.draw(self, device, body, opened, session.powered, anim_t)
+	if not opened and session.has_face():
+		_draw_face_on_case()
 	if gesture == "pry":
 		_draw_pry_gap(body)
 	if opened:
@@ -784,13 +1125,21 @@ func _draw() -> void:
 		Paint.soft_shadow(self, lifted.grow(-10), 14, Vector2(10, 22), 16, 0.5)
 		if gesture_id == "sticker":
 			_draw_badge(lifted.get_center(), 46, _drag_label())
+		elif gesture_id == "battery":
+			_draw_battery(lifted.grow(-8))
+		elif gesture_id == "shield":
+			_draw_shield(lifted)
+		elif gesture_id == "face":
+			_draw_face(lifted, "new")
 		else:
 			_draw_chip(lifted.grow(-12), _drag_label(), "new")
 	elif gesture == "scrub":
 		_draw_cloth(pointer)
-	elif pressing and gesture in ["twist", "pry"]:
+	elif pressing and gesture in ["twist", "pry", "solder", "suction"]:
 		# Show the tool doing the work, held just above the fingertip.
 		_draw_tool(Rect2(pointer + Vector2(-50, -96), Vector2(100, 80)), session.tool, true)
+	elif gesture == "drag":
+		pass
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -809,12 +1158,14 @@ func _draw_room() -> void:
 	Paint.round_rect(self, Rect2(0, 0, size.x, 90), 0, Color("2b211b"), Color("3b2d23"))
 	draw_rect(Rect2(0, 88, size.x, 4), Color(0, 0, 0, 0.25))
 	# Desk lamp light pooling over the work area.
-	Paint.glow(self, Vector2(430, 330), 560, Color(1.0, 0.82, 0.5, 0.28), 12)
+	var lamp := _decor_color("lamp", Color(1.0, 0.82, 0.5))
+	Paint.glow(self, Vector2(430, 330), 560, Color(lamp.lerp(Color(1.0, 0.85, 0.6), 0.5), 0.28), 12)
 
 
 func _draw_mat() -> void:
 	Paint.soft_shadow(self, MAT, 18, Vector2(0, 8), 12, 0.35)
-	Paint.round_rect(self, MAT, 18, Color("467563"), Color("355c4d"))
+	var mat_col := _decor_color("mat", Color("467563"))
+	Paint.round_rect(self, MAT, 18, mat_col, mat_col.darkened(0.25))
 	var inner := MAT.grow(-14)
 	var step := 40.0
 	var x := inner.position.x
@@ -842,6 +1193,12 @@ func _draw_rack() -> void:
 	for name in RACK:
 		var r: Rect2 = Reach.rect(layout["tools"][name])
 		var active: bool = session.tool == name
+		if not _tool_owned(name):
+			Paint.round_rect(self, r, 12, Color("5a3d29"), Color("4a3222"))
+			Paint.round_outline(self, r, 12, Color(1, 1, 1, 0.12), 2.0)
+			_draw_lock(r.get_center() + Vector2(0, -8))
+			Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), "Workshop", 13, Color(CREAM, 0.6), true)
+			continue
 		if active:
 			Paint.round_rect(self, r.grow(2), 12, AMBER.lightened(0.3), AMBER)
 			Paint.round_outline(self, r.grow(2), 12, Color("a0452f"), 2.5)
@@ -849,6 +1206,11 @@ func _draw_rack() -> void:
 			Paint.round_rect(self, r, 12, Color("7d5a3e"), Color("6b4a32"))
 		_draw_tool(Rect2(r.position + Vector2(6, 4), Vector2(r.size.x - 12, r.size.y - 26)), name, active)
 		Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), str(RACK_LABELS[name]), 14, INK if active else CREAM, true)
+
+
+func _draw_lock(c: Vector2) -> void:
+	draw_arc(c + Vector2(0, -6), 10, PI, TAU, 12, Color(CREAM, 0.6), 4.0, true)
+	Paint.round_rect(self, Rect2(c + Vector2(-14, -6), Vector2(28, 22)), 5, Color(CREAM, 0.6), Color(CREAM, 0.45))
 
 
 ## Draws a tool lying across the given box, pointing right.
@@ -879,6 +1241,25 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			var rim := pts.duplicate()
 			rim.append(pts[0])
 			draw_polyline(rim, Color("8c5a32"), 2.0, true)
+		"iron":
+			var grip := Rect2(r.position.x + 4, cy - 10, 42, 20)
+			Paint.round_rect(self, grip, 9, Color("6f8f9a"), Color("4e6a74"))
+			for i in 3:
+				draw_line(Vector2(grip.position.x + 12 + i * 9, grip.position.y + 3), Vector2(grip.position.x + 12 + i * 9, grip.end.y - 3), Color("3b525a"), 2.0)
+			draw_line(Vector2(grip.end.x, cy), Vector2(r.end.x - 10, cy), Color("cfc8be"), 4.0, true)
+			var hot: bool = session != null and session.tool == "iron"
+			var tip_c := Color("ffb347") if hot else Color("8e8780")
+			if hot:
+				Paint.glow(self, Vector2(r.end.x - 6, cy), 16, Color(1.0, 0.6, 0.2, 0.6))
+			draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - 12, cy - 3), Vector2(r.end.x - 2, cy), Vector2(r.end.x - 12, cy + 3)]), tip_c)
+			draw_polyline(PackedVector2Array([grip.position + Vector2(0, 10), grip.position + Vector2(-4, 22), grip.position + Vector2(6, 26)]), Color("3a2e26"), 2.0, true)
+		"suction":
+			var cup_c := Vector2(r.end.x - 18, cy)
+			draw_line(Vector2(r.position.x + 8, cy), cup_c, Color("e8d3ad"), 8.0, true)
+			Paint.round_rect(self, Rect2(r.position.x + 4, cy - 9, 28, 18), 8, Color("f2cc8f"), Color("d9b06a"))
+			draw_circle(cup_c, 16, Color("c0563f"))
+			draw_circle(cup_c, 11, Color("e07a5f"))
+			draw_circle(cup_c + Vector2(-4, -4), 4, Color(1, 1, 1, 0.35))
 		"probe":
 			var meter := Rect2(r.position.x + 4, cy - 18, 30, 36)
 			Paint.round_rect(self, meter, 6, Color("f2cc8f"), Color("d9b06a"))
@@ -893,12 +1274,18 @@ func _draw_organizer() -> void:
 	Paint.soft_shadow(self, ORGANIZER, 18, Vector2(0, 8), 12, 0.35)
 	Paint.round_rect(self, ORGANIZER, 18, Color("e2bd87"), Color("c99d65"))
 	Paint.round_outline(self, ORGANIZER, 18, Color("8c5a32"), 3.0)
-	Paint.text_left(self, Vector2(874, 134), "Parts tray", 24, INK, -1, true)
-	for key in ["part0", "part1", "sticker"]:
+	Paint.text_left(self, Vector2(874, 126), "Parts tray", 20, INK, -1, true)
+	for key in ["part0", "part1", "face", "battery", "sticker"]:
 		_well(Reach.rect(layout["tray"][key]), Color("b98b56"))
+	var face_empty: bool = session.face_in or (gesture == "drag" and gesture_id == "face")
+	var bay_empty: bool = not session.battery_out or session.battery_in or (gesture == "drag" and gesture_id == "battery")
+	for pair in [["face", "Front", session.has_face() and face_empty], ["battery", "Battery", session.has_battery() and bay_empty]]:
+		if pair[2]:
+			var cell: Rect2 = Reach.rect(layout["tray"][pair[0]])
+			Paint.text_center(self, Rect2(cell.position + Vector2(0, cell.size.y - 22), Vector2(cell.size.x, 18)), str(pair[1]), 13, Color(INK, 0.45), true)
 	var discard: Rect2 = Reach.rect(layout["tray"]["discard"])
 	_well(discard, Color("8e6a48"))
-	Paint.text_center(self, Rect2(discard.position + Vector2(0, discard.size.y - 30), Vector2(discard.size.x, 24)), "Broken bin", 16, Color("f3e2c4"), true)
+	Paint.text_center(self, Rect2(discard.position + Vector2(0, 6), Vector2(discard.size.x, 22)), "Broken bin", 15, Color("f3e2c4"), true)
 	var showing_power: bool = session.current_step() == "power_on" or session.powered
 	if not showing_power:
 		var dish := Rect2(866, 510, 356, 178)
@@ -937,8 +1324,15 @@ func _draw_interior() -> void:
 		if gesture == "pull" and gesture_id == id:
 			var pull := (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
 			chip_rect.position += pull
-		if faulty and session.installed.get(id, false):
+		var keyed: bool = faulty and session.is_keyed(id)
+		if keyed:
+			_draw_key_mark(rect)
+		if faulty and session.loose.has(id):
+			_draw_loose_part(rect, id, part_name)
+		elif faulty and session.installed.get(id, false):
 			_draw_chip(chip_rect, part_name, "new")
+			if keyed:
+				_draw_notch(chip_rect, 0)
 		elif faulty and session.broken_out.get(id, false):
 			Paint.text_center(self, rect, part_name, 15, Color(1, 1, 1, 0.45))
 		elif not flyers.has("broken_%s" % id):
@@ -949,6 +1343,8 @@ func _draw_interior() -> void:
 			elif reading == "ok":
 				state = "ok"
 			_draw_chip(chip_rect, part_name, state)
+			if keyed:
+				_draw_notch(chip_rect, 0)
 		# The reading belongs to the old part; it goes once that part is pulled.
 		var replaced: bool = faulty and session.broken_out.get(id, false)
 		if not reading.is_empty() and not replaced and not session.shell_closed:
@@ -970,6 +1366,211 @@ func _draw_interior() -> void:
 		if session.grime_done.get(key, false):
 			continue
 		_draw_dust(Reach.rect(layout["grime"][key]), key.hash(), clampf(float(dirt.get(key, 1.0)), 0.15, 1.0))
+	_draw_joints()
+	# Layer on top of the board: shield, ribbon latches and the battery bay.
+	if session.shield_covering() and not flyers.has("shield") and not (gesture == "drag" and gesture_id == "shield"):
+		var plate: Rect2 = Reach.rect(layout["shield"])
+		if gesture == "lift" and gesture_id == "shield":
+			plate.position += (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
+		_draw_shield(plate)
+	elif session.has_shield() and session.shield_off and not session.shield_back and not flyers.has("shield") and not (gesture == "drag" and gesture_id == "shield"):
+		_draw_shield(Reach.rect(layout["shield_park"]))
+	_draw_ribbons()
+	_draw_bay()
+
+
+func _draw_key_mark(slot: Rect2) -> void:
+	# A little amber marker on the socket's left end shows which way parts face.
+	var c := Vector2(slot.position.x - 4, slot.get_center().y)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -13), c + Vector2(8, 0), c + Vector2(-8, 13)]), AMBER)
+
+
+func _draw_notch(chip: Rect2, side: int) -> void:
+	var x := chip.position.x + 10 if side == 0 else chip.end.x - 10
+	draw_circle(Vector2(x, chip.get_center().y), 11, Color("1b2f28"))
+	draw_arc(Vector2(x, chip.get_center().y), 11, 0, TAU, 20, Color(0, 0, 0, 0.35), 2.0, true)
+
+
+func _draw_loose_part(slot: Rect2, id: String, part_name: String) -> void:
+	var chip := slot.grow(-12)
+	chip.position.y -= 8
+	var flip_k := clampf((_now() - float(flip_at.get(id, -10.0))) / 0.25, 0.0, 1.0)
+	var squash := absf(cos(flip_k * PI)) if flip_k < 1.0 else 1.0
+	var w := chip.size.x * maxf(squash, 0.08)
+	var shown := Rect2(Vector2(chip.get_center().x - w * 0.5, chip.position.y), Vector2(w, chip.size.y))
+	Paint.soft_shadow(self, shown, 10, Vector2(0, 10), 6, 0.35)
+	_draw_chip(shown, part_name if squash > 0.6 else "", "new")
+	if squash > 0.6:
+		_draw_notch(shown, int(session.loose[id]))
+	if gesture == "seat" and gesture_id == id:
+		draw_arc(slot.get_center(), 58, -PI * 0.5, -PI * 0.5 + TAU * clampf(hold_time / HOLD_SEAT, 0.0, 1.0), 40, AMBER, 6.0, true)
+
+
+func _draw_joints() -> void:
+	for joint_id in device.get("solder", []):
+		var id := str(joint_id)
+		var c: Vector2 = Reach.rect(layout["joints"][id]).get_center()
+		var h := clampf(float(heat.get(id, 0.0)), 0.0, 1.0)
+		var done: bool = session.joints.get(id, false)
+		draw_line(c + Vector2(-14, -34), c + Vector2(-8, -10), Color("c9a25b"), 3.0)
+		draw_line(c + Vector2(14, -34), c + Vector2(8, -10), Color("c9a25b"), 3.0)
+		draw_circle(c, 26, Color("c9a25b"))
+		draw_circle(c, 20, Color("8a6a3a"))
+		if done:
+			Paint.dome(self, c, 17, Color("d8dde0"))
+			draw_circle(c + Vector2(-5, -6), 4, Color(1, 1, 1, 0.8))
+			continue
+		if h > 0.0:
+			Paint.glow(self, c, 44 + 20 * h, Color(1.0, 0.55, 0.2, 0.75 * h))
+		var blob := Color("8e8a84").lerp(Color("ffcf70"), h)
+		draw_circle(c + Vector2(2, 3), 13, blob.darkened(0.2))
+		draw_circle(c, 13, blob)
+		if h < 0.5:
+			draw_polyline(PackedVector2Array([c + Vector2(-9, -6), c + Vector2(-2, 1), c + Vector2(-5, 7), c + Vector2(6, 10)]), Color("3a2e26"), 2.0, true)
+		if gesture == "solder" and gesture_id == id:
+			draw_arc(c, 34, -PI * 0.5, -PI * 0.5 + TAU * h, 40, Color("ffb347"), 5.0, true)
+
+
+func _draw_shield(r: Rect2) -> void:
+	Paint.soft_shadow(self, r, 14, Vector2(0, 6), 8, 0.35)
+	Paint.round_rect(self, r, 14, Color("dfe3e6"), Color("9aa3aa"))
+	Paint.round_outline(self, r, 14, Color("6d7479"), 2.5)
+	var cols := maxi(2, int(r.size.x / 34.0))
+	var rows := maxi(2, int(r.size.y / 34.0))
+	for i in cols:
+		for k in rows:
+			var p := r.position + Vector2(16 + i * (r.size.x - 32) / (cols - 1.0), 16 + k * (r.size.y - 32) / (rows - 1.0))
+			draw_circle(p, 3.0, Color(0, 0, 0, 0.12))
+	for i in 4:
+		var y := r.position.y + r.size.y * 0.3 + i * 12
+		draw_line(Vector2(r.end.x - r.size.x * 0.3, y), Vector2(r.end.x - 18, y), Color(0, 0, 0, 0.2), 4.0, true)
+	var tab := Rect2(Vector2(r.end.x - 46, r.position.y - 12), Vector2(34, 18))
+	Paint.round_rect(self, tab, 6, Color("cfd5d9"), Color("a3abb1"))
+	draw_line(r.position + Vector2(18, 10), Vector2(r.end.x - 60, r.position.y + 10), Color(1, 1, 1, 0.5), 3.0)
+
+
+func _draw_battery(r: Rect2) -> void:
+	Paint.soft_shadow(self, r, 12, Vector2(0, 5), 6, 0.3)
+	Paint.round_rect(self, r, 12, Color("7fb0c9"), Color("4f7f99"))
+	Paint.round_outline(self, r, 12, Color("2f4f61"), 2.0)
+	var band := Rect2(r.position + Vector2(8, 8), Vector2(r.size.x - 16, minf(18.0, r.size.y * 0.25)))
+	Paint.round_rect(self, band, 6, Color("f6ebd7"), Color("e2d3b8"))
+	draw_rect(Rect2(Vector2(r.end.x, r.get_center().y - 8), Vector2(6, 16)), Color("c9a25b"))
+	var c := r.get_center() + Vector2(0, band.size.y * 0.4)
+	var s := minf(r.size.y, 80.0) / 80.0
+	draw_colored_polygon(PackedVector2Array([c + Vector2(4, -22) * s, c + Vector2(-10, 3) * s, c + Vector2(0, 3) * s, c + Vector2(-4, 22) * s, c + Vector2(10, -3) * s, c + Vector2(0, -3) * s]), Color("f8d77c"))
+
+
+func _draw_bay() -> void:
+	if not session.has_battery():
+		return
+	var bay: Rect2 = Reach.rect(layout["battery"])
+	var present: bool = (not session.battery_out or session.battery_in) and not flyers.has("battery")
+	if present:
+		var r := bay
+		if gesture == "lift" and gesture_id == "battery":
+			r.position += (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
+		_draw_battery(r.grow(-6))
+	elif session.current_step() == "battery_in":
+		Paint.dashed_round_rect(self, bay.grow(-6), 12, Color(1, 1, 1, 0.45), 2.5)
+
+
+func _draw_ribbons() -> void:
+	var edge: float = Reach.rect(layout["device_body"]).end.x - 30
+	for ribbon_id in device.get("ribbons", []):
+		var id := str(ribbon_id)
+		var r: Rect2 = Reach.rect(layout["ribbons"][id])
+		var y := r.get_center().y
+		var unclipped: bool = session.ribbons_open[id] and not session.ribbons_shut[id]
+		var tucked: bool = unclipped and not (session.has_shield() and session.shield_back)
+		var ribbon_col := Color(0.93, 0.66, 0.25, 0.9)
+		if tucked:
+			# Unclipped cables fold aside to the case edge while the board is worked on.
+			Paint.round_rect(self, Rect2(edge - 34, y - 14, 30, 28), 4, ribbon_col, ribbon_col.darkened(0.2))
+			continue
+		var cable := Rect2(r.get_center().x, y - 14, edge - r.get_center().x, 28)
+		Paint.round_rect(self, cable, 3, ribbon_col, ribbon_col.darkened(0.15))
+		for i in 5:
+			draw_line(Vector2(cable.position.x, cable.position.y + 4 + i * 5), Vector2(cable.end.x, cable.position.y + 4 + i * 5), Color(0.7, 0.45, 0.15, 0.5), 1.0)
+		var base := Rect2(r.position + Vector2(10, 22), Vector2(r.size.x - 20, r.size.y - 44))
+		Paint.round_rect(self, base, 5, Color("3a3a3e"), Color("26262a"))
+		var lift := 0.0
+		if gesture == "flick" and gesture_id == id:
+			lift = clampf(gesture_start.distance_to(pointer) / FLICK_DISTANCE, 0.0, 1.0)
+		if unclipped:
+			var bar := Rect2(Vector2(base.position.x, base.position.y - 26), Vector2(base.size.x, 14))
+			Paint.round_rect(self, bar, 4, Color("6e8b74"), Color("4f6b55"))
+			draw_line(Vector2(base.position.x, base.position.y), Vector2(bar.position.x, bar.end.y), Color("2f4434"), 2.0)
+		else:
+			var bar := Rect2(Vector2(base.position.x - 2, base.get_center().y - 9 - 18 * lift), Vector2(base.size.x + 4, 18))
+			Paint.round_rect(self, bar, 4, Color("8fbf8f"), Color("5e8f66"))
+			Paint.round_outline(self, bar, 4, Color("2f4434"), 2.0)
+
+
+func _draw_face_on_case() -> void:
+	if flyers.has("face"):
+		return
+	var r: Rect2 = Reach.rect(layout["face"])
+	if not session.face_out:
+		if gesture == "suction" and hold_time >= HOLD_SUCTION:
+			r.position += (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
+		_draw_face(r, "cracked")
+		if gesture == "suction":
+			var grip := clampf(hold_time / HOLD_SUCTION, 0.0, 1.0)
+			draw_arc(gesture_start, 44, -PI * 0.5, -PI * 0.5 + TAU * grip, 40, AMBER, 5.0, true)
+	elif session.face_in:
+		_draw_face(r, "new")
+	else:
+		_draw_face(r, "bare")
+
+
+## The gadget's front glass or button plate: cracked, bare, new, or waiting in the tray.
+func _draw_face(r: Rect2, state: String) -> void:
+	var style := "screen"
+	if session.has_face():
+		style = str(device["face"].get("style", "screen"))
+	if state == "bare":
+		Paint.round_rect(self, r, 16, Color(0.1, 0.07, 0.05, 0.55), Color(0.15, 0.1, 0.08, 0.55))
+		for i in 4:
+			var gx := r.position.x + 18 + i * (r.size.x - 36) / 3.0
+			draw_line(Vector2(gx, r.position.y + 10), Vector2(gx, r.position.y + 20), Color(1, 0.95, 0.8, 0.4), 4.0, true)
+		Paint.dashed_round_rect(self, r.grow(-4), 14, Color(1, 1, 1, 0.3), 2.0)
+		return
+	var alpha := 0.55 if state == "waiting" else 1.0
+	if style == "buttons":
+		var accent := Color.html(str(device.get("palette", {}).get("accent", "f2cc8f")))
+		Paint.round_rect(self, r, 22, Color(accent.lightened(0.1), alpha), Color(accent.darkened(0.15), alpha))
+		Paint.round_outline(self, r, 22, Color(accent.darkened(0.45), alpha), 2.5)
+		var c := r.get_center()
+		var offs := [Vector2(0, -0.27), Vector2(0.3, 0), Vector2(0, 0.27), Vector2(-0.3, 0)]
+		var cols := [Color("e07a5f"), Color("9cc5a1"), Color("a9b8e0"), Color("f2b950")]
+		for i in 4:
+			var o: Vector2 = offs[i]
+			var p: Vector2 = c + Vector2(o.x * r.size.x, o.y * r.size.y)
+			var bc: Color = cols[i]
+			if state == "cracked" and i == 1:
+				bc = bc.darkened(0.45)
+			Paint.dome(self, p, minf(r.size.x, r.size.y) * 0.13, Color(bc, alpha))
+		if state == "cracked":
+			var a := c + Vector2(r.size.x * 0.3, 0)
+			draw_polyline(PackedVector2Array([a + Vector2(-14, -16), a + Vector2(-2, -2), a + Vector2(-10, 8), a + Vector2(4, 20)]), Color("2b1a16"), 3.0, true)
+			draw_polyline(PackedVector2Array([r.position + Vector2(r.size.x * 0.55, 6), r.position + Vector2(r.size.x * 0.62, r.size.y * 0.3), r.position + Vector2(r.size.x * 0.58, r.size.y * 0.5)]), Color(0.17, 0.1, 0.09, 0.6), 2.0, true)
+		return
+	# Glass: see-through, with glare, and a web of cracks when broken.
+	Paint.round_rect(self, r, 16, Color(0.82, 0.92, 0.97, 0.28 * alpha), Color(0.6, 0.75, 0.85, 0.36 * alpha))
+	Paint.round_outline(self, r, 16, Color(0.9, 0.97, 1.0, 0.7 * alpha), 3.0)
+	draw_line(r.position + Vector2(r.size.x * 0.15, 12), r.position + Vector2(r.size.x * 0.05, r.size.y * 0.5), Color(1, 1, 1, 0.45 * alpha), 6.0, true)
+	draw_line(r.position + Vector2(r.size.x * 0.3, 12), r.position + Vector2(r.size.x * 0.2, r.size.y * 0.4), Color(1, 1, 1, 0.3 * alpha), 3.0, true)
+	if state == "cracked":
+		var hit := r.position + Vector2(r.size.x * 0.66, r.size.y * 0.38)
+		for i in 7:
+			var ang := i * TAU / 7.0 + 0.3
+			var length := (0.35 + 0.6 * Paint.hash01(i * 19)) * minf(r.size.x, r.size.y) * 0.6
+			var mid := hit + Vector2(cos(ang), sin(ang)) * length * 0.5 + Vector2(sin(ang * 3.0), cos(ang * 2.0)) * 6.0
+			draw_polyline(PackedVector2Array([hit, mid, hit + Vector2(cos(ang), sin(ang)) * length]), Color(1, 1, 1, 0.85), 2.0, true)
+		draw_arc(hit, 16, 0, TAU, 16, Color(1, 1, 1, 0.7), 2.0, true)
+	elif state == "new" and session.powered:
+		Paint.glow(self, r.get_center(), r.size.x * 0.4, Color(1, 1, 1, 0.12))
 
 
 func _draw_reading(rect: Rect2, reading: String) -> void:
@@ -1105,7 +1706,7 @@ func _draw_tray_tokens() -> void:
 		var home: Rect2 = Reach.rect(layout["tray"][tray_key])
 		index += 1
 		var part_name := str(part.get("name", ""))
-		if not session.installed.get(part_id, false):
+		if not session.installed.get(part_id, false) and not session.loose.has(part_id):
 			if gesture == "drag" and gesture_id == "good_%s" % part_id:
 				Paint.dashed_round_rect(self, home.grow(-10), 12, Color(INK, 0.35), 2.0)
 			else:
@@ -1114,13 +1715,23 @@ func _draw_tray_tokens() -> void:
 				var label := part_name if (ready or not readings.is_empty() or session.current_step() == "done") else "Spare part"
 				_draw_chip(home.grow(-18), label, "new" if ready else "waiting")
 		if session.broken_out.get(part_id, false) and not flyers.has("broken_%s" % part_id):
-			var chip := Rect2(discard.position + Vector2(18, 16 + stacked * 34), Vector2(discard.size.x - 36, 28))
+			var chip := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
 			Paint.round_rect(self, chip, 6, Color("6f5048"), Color("5a3d36"))
 			draw_line(chip.position + Vector2(20, 6), chip.position + Vector2(34, 22), Color("2b1a16"), 2.0)
 			stacked += 1
+	if session.has_face() and session.face_out and not flyers.has("face"):
+		var shard := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
+		Paint.round_rect(self, shard, 6, Color(0.75, 0.85, 0.9, 0.8), Color(0.5, 0.6, 0.68, 0.8))
+		draw_polyline(PackedVector2Array([shard.position + Vector2(30, 2), shard.position + Vector2(44, 12), shard.position + Vector2(38, 20)]), Color("2f3d4c"), 2.0)
+	var face_cell: Rect2 = Reach.rect(layout["tray"]["face"])
+	if session.has_face() and not session.face_in and not (gesture == "drag" and gesture_id == "face"):
+		_draw_face(face_cell.grow(-14), "new" if session.face_out else "waiting")
+	var bay_cell: Rect2 = Reach.rect(layout["tray"]["battery"])
+	if session.has_battery() and session.battery_out and not session.battery_in and not flyers.has("battery") and not (gesture == "drag" and gesture_id == "battery"):
+		_draw_battery(bay_cell.grow(-14))
 	if session.has_sticker() and not session.sticker_on and not sticker_loose and not (gesture == "drag" and gesture_id == "sticker"):
 		var well: Rect2 = Reach.rect(layout["tray"]["sticker"])
-		_draw_badge(well.get_center() + Vector2(0, -16), 34, str(device["sticker"].get("name", "")))
+		_draw_badge(well.get_center() + Vector2(0, -10), 28, "")
 
 
 func _draw_power() -> void:
@@ -1156,6 +1767,12 @@ func _draw_flyers() -> void:
 		var p := from.lerp(to, e) + Vector2(0, -sin(k * PI) * 90.0)
 		if str(id).begins_with("screw_"):
 			Paint.screw(self, p, 20, k * 8.0, session.screw_head(str(id).trim_prefix("screw_")))
+		elif str(id) == "battery":
+			_draw_battery(Rect2(p - Vector2(70, 34), Vector2(140, 68)))
+		elif str(id) == "shield":
+			_draw_shield(Rect2(p - Vector2(100, 70), Vector2(200, 140)))
+		elif str(id) == "face":
+			_draw_face(Rect2(p - Vector2(90, 60), Vector2(180, 120)), "cracked")
 		else:
 			_draw_chip(Rect2(p - Vector2(60, 36), Vector2(120, 72)), "", "broken")
 
@@ -1207,14 +1824,21 @@ func _draw_guide() -> void:
 	elif step == "clean":
 		var k := sin(anim_t * 5.0)
 		_draw_cloth(c + Vector2(k * 28, absf(k) * 6))
-	elif step == "swap_parts" and target_id.begins_with("broken_"):
-		var to: Vector2 = Reach.rect(layout["tray"]["discard"]).get_center()
+	elif step == "unclip_ribbons":
+		var kf := fposmod(anim_t / 1.0, 1.0)
+		Paint.dashed_line(self, c, c + Vector2(0, -70), Color(glow_col, 0.85), 4.0)
+		Paint.arrow_head(self, c + Vector2(0, -80), Vector2(0, -1), 18, Color(glow_col, 0.95))
+		_draw_finger(c + Vector2(10, 10 - 60 * kf))
+	elif target_id.begins_with("turn_"):
+		_draw_twist_guide(c)
+	elif _pull_dest(target_id, step) != Vector2.INF:
+		var to: Vector2 = _pull_dest(target_id, step)
 		var dir := (to - c).normalized()
 		Paint.dashed_line(self, c, c + dir * 120, Color(glow_col, 0.85), 4.0, 12.0, 9.0, -anim_t * 40.0)
 		Paint.arrow_head(self, c + dir * 130, dir, 20, Color(glow_col, 0.95))
 		_draw_finger(c + dir * 60 * fposmod(anim_t / 1.2, 1.0) + Vector2(10, 10))
-	elif target_id.begins_with("good_") or target_id == "sticker":
-		var dest: Rect2 = Reach.rect(layout["slots"][session.sticker_slot()]) if target_id == "sticker" else Reach.rect(layout["slots"][session.part_slot(target_id.trim_prefix("good_"))])
+	elif _drop_dest(target_id, step).has_area():
+		var dest: Rect2 = _drop_dest(target_id, step)
 		Paint.dashed_round_rect(self, dest.grow(-4), 14, Color(glow_col, 0.6 + 0.4 * pulse), 4.0, -anim_t * 40.0)
 		var a := c
 		var b := dest.get_center()
@@ -1236,6 +1860,32 @@ func _draw_guide() -> void:
 			c = rect.position + Vector2(64, rect.size.y * 0.5)
 		_draw_ripples(c, 1.4)
 		_draw_finger(c + Vector2(14, 18 + 6.0 * sin(anim_t * 6.0)))
+
+
+## Where a pulled piece goes: the broken bin, the battery cell, or the shield's rest spot.
+func _pull_dest(target_id: String, step: String) -> Vector2:
+	if step == "swap_parts" and target_id.begins_with("broken_"):
+		return Reach.rect(layout["tray"]["discard"]).get_center()
+	if step == "battery_out" and target_id == "battery":
+		return Reach.rect(layout["tray"]["battery"]).get_center()
+	if step == "lift_shield" and target_id == "shield":
+		return Reach.rect(layout["shield_park"]).get_center()
+	return Vector2.INF
+
+
+## Where a carried piece is dropped.
+func _drop_dest(target_id: String, step: String) -> Rect2:
+	if target_id == "sticker":
+		return Reach.rect(layout["slots"][session.sticker_slot()])
+	if target_id.begins_with("good_"):
+		return Reach.rect(layout["slots"][session.part_slot(target_id.trim_prefix("good_"))])
+	if target_id == "face" and step == "face_on":
+		return Reach.rect(layout["face"])
+	if target_id == "battery" and step == "battery_in":
+		return Reach.rect(layout["battery"])
+	if target_id == "shield" and step == "shield_on":
+		return Reach.rect(layout["shield"])
+	return Rect2()
 
 
 func _draw_ripples(c: Vector2, period: float) -> void:
@@ -1276,6 +1926,8 @@ func _draw_card() -> void:
 	var verb_colors := {
 		"TWIST": Color("e07a5f"), "PRY": Color("c98a2b"), "SCRUB": Color("9a7b4f"), "TEST": Color("7b6aa8"),
 		"PULL": Color("c0563f"), "DRAG": Color("5b8fb0"), "SWIPE": Color("5b8fb0"), "HOLD": MOSS, "DONE": MOSS,
+		"LIFT": Color("c0563f"), "SLIDE": Color("5b8fb0"), "FLICK": Color("c98a2b"), "PRESS": MOSS,
+		"HEAT": Color("d9783a"), "TURN": Color("7b6aa8"),
 	}
 	var vc: Color = verb_colors.get(verb, MOSS)
 	var pill := Rect2(CARD.position + Vector2(14, 12), Vector2(92, 36))
@@ -1295,9 +1947,24 @@ func _draw_card() -> void:
 		cur_index = steps.size()
 	var row := Rect2(CARD.position + Vector2(14, 58), Vector2(CARD.size.x - 28, 30))
 	var gap := 4.0
+	# Long repairs: the current step gets a wide labelled chip, the rest shrink to dots.
+	var compact := steps.size() > 10
+	var wide := 104.0
 	var w := (row.size.x - gap * (steps.size() - 1)) / float(steps.size())
+	if compact:
+		w = (row.size.x - wide - gap * (steps.size() - 1)) / float(maxi(1, steps.size() - 1))
+	var x := row.position.x
 	for i in steps.size():
-		var chip := Rect2(row.position + Vector2(i * (w + gap), 0), Vector2(w, row.size.y))
+		var cw := wide if compact and i == cur_index else w
+		var chip := Rect2(Vector2(x, row.position.y), Vector2(cw, row.size.y))
+		x += cw + gap
+		if compact and i != cur_index:
+			chip = Rect2(chip.get_center() - Vector2(minf(cw, 22.0) * 0.5, 9), Vector2(minf(cw, 22.0), 18))
+			if i < cur_index:
+				Paint.round_rect(self, chip, 9, MOSS.lightened(0.1), MOSS)
+			else:
+				Paint.round_outline(self, chip, 9, Color(INK, 0.3), 2.0)
+			continue
 		var label := str(STEP_LABELS.get(steps[i], steps[i]))
 		if i < cur_index:
 			Paint.round_rect(self, chip, 15, MOSS.lightened(0.1), MOSS)
