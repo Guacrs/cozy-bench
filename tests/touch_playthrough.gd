@@ -307,6 +307,12 @@ func _clean_notes(main: Node, devices: Array) -> void:
 	while s.current_step() != "solder" and not s.is_complete():
 		RepairBoard.apply_hint(s)
 	var slips: int = s.slips
+	# The iron waits on its stand: touching the board picks it up, no slip.
+	if s.tool == "iron":
+		s.pick_tool("hand")
+	_btn(Vector2(360, 600), true)
+	_btn(Vector2(360, 600), false)
+	_expect(s.tool == "iron" and s.slips == slips, "touching the board picks up the iron with no slip")
 	_tap(TraceStage.SKIP.get_center())
 	_expect(s.current_step() != "solder" and s.slips == slips, "Skip finishes the board for free and nothing blocks it")
 
