@@ -17,10 +17,15 @@ const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
 const AMBER := Color("f2b950")
 const MOSS := Color("6e8b74")
-const MAT := Rect2(24, 96, 800, 600)
-const ORGANIZER := Rect2(848, 96, 408, 600)
-const CARD := Rect2(40, 584, 768, 102)
-const RACK_PANEL := Rect2(30, 96, 116, 482)
+## Portrait bench: a blue cutting mat in the middle with the gadget on top and
+## spots for removed parts below it, a row of tools along the bottom, a sticky
+## note top-right that counts progress, and words only when they help.
+const MAT := Rect2(16, 136, 688, 920)
+const NOTE := Rect2(440, 14, 266, 112)
+const RACK_PANEL := Rect2(0, 1064, 720, 216)
+const CARD := Rect2(16, 1180, 688, 88)
+const DISH := Rect2(390, 850, 316, 168)
+const MAT_BLUE := Color("3f78a6")
 const STEP_LABELS := {
 	"unscrew": "Unscrew",
 	"face_off": "Front",
@@ -1093,7 +1098,7 @@ func _on_hint_pressed() -> void:
 	boost_until = _now() + 4.0
 	var need: String = session.tool_for_step()
 	if need != "hand" and session.tool != need:
-		_toast("You'll need the %s from the rack on the left." % RACK_LABELS[need])
+		_toast("You'll need the %s from the tools below." % RACK_LABELS[need])
 	else:
 		_toast(str(session.hint().get("text", "")))
 	queue_redraw()
@@ -1185,16 +1190,16 @@ func _draw_room() -> void:
 			var w := 60.0 + Paint.hash01(i * 3 + k) * 140.0
 			draw_line(Vector2(x, y + 20 + k * 9), Vector2(x + w, y + 22 + k * 9), Color(1, 0.85, 0.6, 0.06), 2.0)
 	# Wall strip behind the top bar.
-	Paint.round_rect(self, Rect2(0, 0, size.x, 90), 0, Color("2b211b"), Color("3b2d23"))
-	draw_rect(Rect2(0, 88, size.x, 4), Color(0, 0, 0, 0.25))
+	Paint.round_rect(self, Rect2(0, 0, size.x, 128), 0, Color("2b211b"), Color("3b2d23"))
+	draw_rect(Rect2(0, 126, size.x, 4), Color(0, 0, 0, 0.25))
 	# Desk lamp light pooling over the work area.
 	var lamp := _decor_color("lamp", Color(1.0, 0.82, 0.5))
-	Paint.glow(self, Vector2(430, 330), 560, Color(lamp.lerp(Color(1.0, 0.85, 0.6), 0.5), 0.28), 12)
+	Paint.glow(self, Vector2(360, 420), 560, Color(lamp.lerp(Color(1.0, 0.85, 0.6), 0.5), 0.28), 12)
 
 
 func _draw_mat() -> void:
 	Paint.soft_shadow(self, MAT, 18, Vector2(0, 8), 12, 0.35)
-	var mat_col := _decor_color("mat", Color("467563"))
+	var mat_col := _decor_color("mat", MAT_BLUE)
 	Paint.round_rect(self, MAT, 18, mat_col, mat_col.darkened(0.25))
 	var inner := MAT.grow(-14)
 	var step := 40.0
@@ -1210,16 +1215,14 @@ func _draw_mat() -> void:
 		draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), Color(1, 1, 1, 0.16 if row % 5 == 0 else 0.07), 1.5 if row % 5 == 0 else 1.0)
 		y += step
 		row += 1
-	Paint.round_outline(self, MAT, 18, Color("2a4a3e"), 3.0)
+	Paint.round_outline(self, MAT, 18, mat_col.darkened(0.45), 3.0)
 	Paint.round_outline(self, MAT.grow(-6), 14, Color(1, 1, 1, 0.12), 1.5)
 
 
 func _draw_rack() -> void:
-	Paint.soft_shadow(self, RACK_PANEL, 14, Vector2(0, 5), 8, 0.3)
-	Paint.round_rect(self, RACK_PANEL, 14, Color("6b4a32"), Color("5a3d29"))
-	for i in 7:
-		for k in 2:
-			draw_circle(RACK_PANEL.position + Vector2(20 + k * 76, 16 + i * 62), 3, Color(0, 0, 0, 0.25))
+	# A wooden tool strip along the bottom of the screen.
+	Paint.round_rect(self, RACK_PANEL, 0, Color("6b4a32"), Color("5a3d29"))
+	draw_rect(Rect2(RACK_PANEL.position, Vector2(RACK_PANEL.size.x, 4)), Color(0, 0, 0, 0.25))
 	for name in RACK:
 		var r: Rect2 = Reach.rect(layout["tools"][name])
 		var active: bool = session.tool == name
@@ -1300,30 +1303,40 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			draw_line(Vector2(r.end.x - 16, cy), Vector2(r.end.x - 4, cy), Color("cfc8be"), 3.0, true)
 
 
+## The mat is the parts tray: every removed or waiting piece has its own faint
+## outline on the mat, old parts go in a little bin, and screws in a dish.
 func _draw_organizer() -> void:
-	Paint.soft_shadow(self, ORGANIZER, 18, Vector2(0, 8), 12, 0.35)
-	Paint.round_rect(self, ORGANIZER, 18, Color("e2bd87"), Color("c99d65"))
-	Paint.round_outline(self, ORGANIZER, 18, Color("8c5a32"), 3.0)
-	Paint.text_left(self, Vector2(874, 126), "Parts tray", 20, INK, -1, true)
+	var ghost := Color(1, 1, 1, 0.38)
+	var labels := {"part0": "Spare", "part1": "Spare", "face": "Front", "battery": "Battery", "sticker": "Badge"}
 	for key in ["part0", "part1", "face", "battery", "sticker"]:
-		_well(Reach.rect(layout["tray"][key]), Color("b98b56"))
-	var face_empty: bool = session.face_in or (gesture == "drag" and gesture_id == "face")
-	var bay_empty: bool = not session.battery_out or session.battery_in or (gesture == "drag" and gesture_id == "battery")
-	for pair in [["face", "Front", session.has_face() and face_empty], ["battery", "Battery", session.has_battery() and bay_empty]]:
-		if pair[2]:
-			var cell: Rect2 = Reach.rect(layout["tray"][pair[0]])
-			Paint.text_center(self, Rect2(cell.position + Vector2(0, cell.size.y - 22), Vector2(cell.size.x, 18)), str(pair[1]), 13, Color(INK, 0.45), true)
+		var used := false
+		match key:
+			"part0":
+				used = device.get("parts", []).size() > 0
+			"part1":
+				used = device.get("parts", []).size() > 1
+			"face":
+				used = session.has_face()
+			"battery":
+				used = session.has_battery()
+			"sticker":
+				used = session.has_sticker()
+		if not used:
+			continue
+		var cell: Rect2 = Reach.rect(layout["tray"][key])
+		Paint.dashed_round_rect(self, cell.grow(-6), 16, ghost, 2.5)
+		Paint.text_center(self, Rect2(cell.position + Vector2(0, cell.size.y - 24), Vector2(cell.size.x, 18)), str(labels[key]), 13, Color(1, 1, 1, 0.5), true)
 	var discard: Rect2 = Reach.rect(layout["tray"]["discard"])
-	_well(discard, Color("8e6a48"))
-	Paint.text_center(self, Rect2(discard.position + Vector2(0, 6), Vector2(discard.size.x, 22)), "Broken bin", 15, Color("f3e2c4"), true)
+	_well(discard.grow(-6), Color("5d6d7a"))
+	Paint.text_center(self, Rect2(discard.position + Vector2(0, 10), Vector2(discard.size.x, 20)), "Old parts", 14, Color(1, 1, 1, 0.75), true)
+	if session.has_shield() and session.shield_off and not session.shield_back:
+		Paint.dashed_round_rect(self, Reach.rect(layout["shield_park"]).grow(-6), 16, ghost, 2.5)
 	var showing_power: bool = session.current_step() == "power_on" or session.powered
 	if not showing_power:
-		var dish := Rect2(866, 510, 356, 178)
-		Paint.text_left(self, Vector2(874, 500), "Screw dish", 16, Color("6b4a2c"), -1, true)
-		Paint.soft_shadow(self, dish, 30, Vector2(0, 5), 8, 0.3)
-		Paint.round_rect(self, dish, 30, Color("d8d3cc"), Color("9e978f"))
-		Paint.round_rect(self, dish.grow(-8), 24, Color("8e8780"), Color("b9b2aa"))
-		Paint.round_outline(self, dish, 30, Color("6d6660"), 2.0)
+		Paint.soft_shadow(self, DISH, 36, Vector2(0, 6), 10, 0.35)
+		Paint.round_rect(self, DISH, 36, Color("d8d3cc"), Color("9e978f"))
+		Paint.round_rect(self, DISH.grow(-8), 30, Color("8e8780"), Color("b9b2aa"))
+		Paint.round_outline(self, DISH, 36, Color("6d6660"), 2.0)
 
 
 func _well(r: Rect2, color: Color) -> void:
@@ -1953,13 +1966,13 @@ func _draw_finger(tip: Vector2) -> void:
 
 
 func _draw_card() -> void:
-	var info := _instruction()
+	_draw_note()
 	# Words only when they help: after a pause, a slip, a note, or Hint.
-	# Otherwise the card shrinks to a slim strip with the row of steps.
 	var toasting := _now() < toast_until and not toast_text.is_empty()
-	var talking := toasting or _guide_on()
-	var panel := CARD if talking else Rect2(CARD.position + Vector2(0, 46), CARD.size - Vector2(0, 46))
-	Paint.panel(self, panel, 18, CREAM, 1.0)
+	if not (toasting or _guide_on()):
+		return
+	var info := _instruction()
+	Paint.panel(self, CARD, 18, CREAM, 1.0)
 	var verb := str(info["verb"])
 	var verb_colors := {
 		"TWIST": Color("e07a5f"), "PRY": Color("c98a2b"), "SCRUB": Color("9a7b4f"), "TEST": Color("7b6aa8"),
@@ -1967,54 +1980,98 @@ func _draw_card() -> void:
 		"LIFT": Color("c0563f"), "SLIDE": Color("5b8fb0"), "FLICK": Color("c98a2b"), "PRESS": MOSS,
 		"HEAT": Color("d9783a"), "TURN": Color("7b6aa8"),
 	}
-	if talking:
-		var vc: Color = verb_colors.get(verb, MOSS)
-		var pill := Rect2(CARD.position + Vector2(14, 12), Vector2(92, 36))
-		Paint.round_rect(self, pill, 18, vc.lightened(0.1), vc.darkened(0.1))
-		Paint.text_center(self, pill, verb, 17, CREAM, true)
-		var text := str(info["text"])
-		var color := INK
-		if toasting:
-			text = toast_text
-			color = Color("a0452f")
-		Paint.text_left(self, CARD.position + Vector2(118, 37), text, 18, color, CARD.size.x - 128, true)
-	# Step tracker.
-	var steps := _visible_steps()
-	var current: String = session.current_step()
-	var cur_index := steps.find(current)
-	if current == "done":
-		cur_index = steps.size()
-	var row := Rect2(CARD.position + Vector2(14, 58), Vector2(CARD.size.x - 28, 30))
-	var gap := 4.0
-	# Long repairs: the current step gets a wide labelled chip, the rest shrink to dots.
-	var compact := steps.size() > 10
-	var wide := 104.0
-	var w := (row.size.x - gap * (steps.size() - 1)) / float(steps.size())
-	if compact:
-		w = (row.size.x - wide - gap * (steps.size() - 1)) / float(maxi(1, steps.size() - 1))
-	var x := row.position.x
-	for i in steps.size():
-		var cw := wide if compact and i == cur_index else w
-		var chip := Rect2(Vector2(x, row.position.y), Vector2(cw, row.size.y))
-		x += cw + gap
-		if compact and i != cur_index:
-			chip = Rect2(chip.get_center() - Vector2(minf(cw, 22.0) * 0.5, 9), Vector2(minf(cw, 22.0), 18))
-			if i < cur_index:
-				Paint.round_rect(self, chip, 9, MOSS.lightened(0.1), MOSS)
-			else:
-				Paint.round_outline(self, chip, 9, Color(INK, 0.3), 2.0)
-			continue
-		var label := str(STEP_LABELS.get(steps[i], steps[i]))
-		if i < cur_index:
-			Paint.round_rect(self, chip, 15, MOSS.lightened(0.1), MOSS)
-			Paint.text_center(self, chip, label, 12, CREAM, true)
-		elif i == cur_index:
-			Paint.round_rect(self, chip.grow(2.0 * pulse), 16, AMBER.lightened(0.15), AMBER)
-			Paint.round_outline(self, chip.grow(2.0 * pulse), 16, Color("a0452f"), 2.0)
-			Paint.text_center(self, chip, label, 13, INK, true)
-		else:
-			Paint.round_outline(self, chip, 15, Color(INK, 0.3), 2.0)
-			Paint.text_center(self, chip, label, 12, Color(INK, 0.5))
+	var vc: Color = verb_colors.get(verb, MOSS)
+	var pill := Rect2(CARD.position + Vector2(12, 26), Vector2(88, 36))
+	Paint.round_rect(self, pill, 18, vc.lightened(0.1), vc.darkened(0.1))
+	Paint.text_center(self, pill, verb, 16, CREAM, true)
+	var text := str(info["text"])
+	var color := INK
+	if toasting:
+		text = toast_text
+		color = Color("a0452f")
+	Paint.text_left(self, CARD.position + Vector2(112, 50), text, 16, color, CARD.size.x - 124, true)
+
+
+## The sticky note: gadget name, which part of the job you're on, and a
+## counter with a little progress bar, like a jotted checklist.
+func _draw_note() -> void:
+	var r := NOTE
+	Paint.soft_shadow(self, r, 8, Vector2(4, 8), 10, 0.35)
+	Paint.round_rect(self, r, 8, Color("fbe7a1"), Color("f2d77c"))
+	Paint.round_outline(self, r, 8, Color("c9a24e"), 2.0)
+	for i in 7:
+		draw_circle(r.position + Vector2(24 + i * 36, 6), 5, Color("8c7a5e"))
+		draw_arc(r.position + Vector2(24 + i * 36, 2), 6, PI, TAU, 10, Color("6d6660"), 2.0, true)
+	var phase := _phase()
+	Paint.text_left(self, r.position + Vector2(14, 40), str(device.get("name", "")), 18, INK, r.size.x - 24, true)
+	var counter := "%s  %d/%d" % [phase["name"], phase["done"], phase["total"]] if int(phase["total"]) > 0 else str(phase["name"])
+	Paint.text_left(self, r.position + Vector2(14, 68), counter, 16, Color("a0452f"), r.size.x - 24, true)
+	var bar := Rect2(r.position + Vector2(14, 82), Vector2(r.size.x - 28, 14))
+	Paint.round_rect(self, bar, 7, Color("e8d39a"), Color("dcc27f"))
+	var k := 1.0 if int(phase["total"]) == 0 else float(phase["done"]) / float(phase["total"])
+	if k > 0.0:
+		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(14.0, bar.size.x * k), bar.size.y)), 7, MOSS.lightened(0.15), MOSS)
+
+
+const PHASES := {
+	"Take apart": ["unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield"],
+	"Clean": ["clean"],
+	"Fix": ["diagnose", "swap_parts", "solder", "place_sticker"],
+	"Put back": ["shield_on", "clip_ribbons", "battery_in", "close_shell", "rescrew", "face_on"],
+	"Power on": ["power_on"],
+}
+
+
+## Which part of the job the current step belongs to, and how many pieces of
+## it are done: every screw, latch, part and dust spot counts as one.
+func _phase() -> Dictionary:
+	var s = session
+	var step: String = s.current_step()
+	var name := "All done"
+	for key in PHASES.keys():
+		if PHASES[key].has(step):
+			name = key
+	var tally := [0, 0]
+	match name:
+		"Take apart":
+			_count(tally, s.screws_out)
+			_count_one(tally, s.has_face(), s.face_out)
+			_count_one(tally, true, s.shell_open)
+			_count_one(tally, s.has_battery(), s.battery_out)
+			_count(tally, s.ribbons_open)
+			_count_one(tally, s.has_shield(), s.shield_off)
+		"Clean":
+			_count(tally, s.grime_done)
+		"Fix":
+			_count(tally, s.tested)
+			_count(tally, s.broken_out)
+			_count(tally, s.installed)
+			_count(tally, s.joints)
+			_count_one(tally, s.has_sticker(), s.sticker_on)
+		"Put back":
+			_count_one(tally, s.has_shield(), s.shield_back)
+			_count(tally, s.ribbons_shut)
+			_count_one(tally, s.has_battery(), s.battery_in)
+			_count_one(tally, true, s.shell_closed)
+			_count(tally, s.screws_in)
+			_count_one(tally, s.has_face(), s.face_in)
+		"Power on":
+			_count_one(tally, true, s.powered)
+	return {"name": name, "done": tally[0], "total": tally[1]}
+
+
+func _count(tally: Array, flags: Dictionary) -> void:
+	for value in flags.values():
+		tally[1] += 1
+		if value:
+			tally[0] += 1
+
+
+func _count_one(tally: Array, present: bool, done: bool) -> void:
+	if present:
+		tally[1] += 1
+		if done:
+			tally[0] += 1
 
 
 func _drag_label() -> String:
@@ -2034,16 +2091,16 @@ func _build_chrome() -> void:
 	var bar := HBoxContainer.new()
 	bar.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
 	bar.offset_left = 16
-	bar.offset_top = 12
-	bar.offset_right = -16
-	bar.offset_bottom = 76
-	bar.add_theme_constant_override("separation", 12)
+	bar.offset_top = 32
+	bar.offset_right = -300
+	bar.offset_bottom = 104
+	bar.add_theme_constant_override("separation", 10)
 	bar.mouse_filter = MOUSE_FILTER_STOP
 	add_child(bar)
 
 	var back := Button.new()
 	back.text = "Back"
-	back.custom_minimum_size = Vector2(110, 56)
+	back.custom_minimum_size = Vector2(100, 72)
 	back.pressed.connect(func() -> void:
 		audio.play("ui")
 		exited.emit()
@@ -2054,6 +2111,8 @@ func _build_chrome() -> void:
 	titles.size_flags_horizontal = SIZE_EXPAND_FILL
 	titles.mouse_filter = MOUSE_FILTER_IGNORE
 	titles.add_theme_constant_override("separation", 0)
+	# The sticky note shows the name and progress; these stay for reference only.
+	titles.visible = false
 	bar.add_child(titles)
 	title_label = Label.new()
 	title_label.text = "Cozy Bench"
@@ -2069,13 +2128,13 @@ func _build_chrome() -> void:
 
 	var hint := Button.new()
 	hint.text = "Hint"
-	hint.custom_minimum_size = Vector2(120, 56)
+	hint.custom_minimum_size = Vector2(100, 72)
 	hint.pressed.connect(_on_hint_pressed)
 	bar.add_child(hint)
 
 	var reset := Button.new()
-	reset.text = "Reset parts"
-	reset.custom_minimum_size = Vector2(170, 56)
+	reset.text = "Reset"
+	reset.custom_minimum_size = Vector2(100, 72)
 	reset.pressed.connect(_on_reset_pressed)
 	bar.add_child(reset)
 
@@ -2123,7 +2182,7 @@ func _build_overlay() -> void:
 	var box: VBoxContainer = parts[1]
 	box.add_theme_constant_override("separation", 8)
 	story = StoryScene.new()
-	story.custom_minimum_size = Vector2(560, 210)
+	story.custom_minimum_size = Vector2(540, 210)
 	story.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.add_child(story)
 	overlay_label = Label.new()
@@ -2135,7 +2194,7 @@ func _build_overlay() -> void:
 	thanks_label = Label.new()
 	thanks_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	thanks_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	thanks_label.custom_minimum_size = Vector2(620, 0)
+	thanks_label.custom_minimum_size = Vector2(540, 0)
 	thanks_label.add_theme_font_size_override("font_size", 19)
 	thanks_label.add_theme_color_override("font_color", Color("6b4a2c"))
 	box.add_child(thanks_label)
@@ -2162,12 +2221,12 @@ func _build_overlay() -> void:
 	box.add_child(buttons)
 	var again := Button.new()
 	again.text = "Back to the bench"
-	again.custom_minimum_size = Vector2(250, 60)
+	again.custom_minimum_size = Vector2(250, 72)
 	again.pressed.connect(func() -> void: exited.emit())
 	buttons.add_child(again)
 	next_button = Button.new()
 	next_button.text = "Next gadget"
-	next_button.custom_minimum_size = Vector2(220, 60)
+	next_button.custom_minimum_size = Vector2(220, 72)
 	next_button.add_theme_stylebox_override("normal", _primary_box(MOSS))
 	next_button.add_theme_stylebox_override("hover", _primary_box(MOSS.lightened(0.1)))
 	next_button.add_theme_stylebox_override("pressed", _primary_box(MOSS.darkened(0.15)))
@@ -2189,10 +2248,10 @@ func _build_intro() -> void:
 	title.add_theme_color_override("font_color", INK)
 	box.add_child(title)
 	var rows := [
-		["1", "Pick up tools from the rack on the left. Screws need the driver that fits their head: cross or star."],
+		["1", "Pick up tools from the row at the bottom. Screws need the driver that fits their head: cross or star."],
 		["2", "Use your hands: twist screws out, pry the lid, scrub dust, pull out dead parts."],
 		["3", "Dead parts can look fine. Touch each one with the tester to find them."],
-		["4", "The card at the bottom says what to do. Stuck? Pause a moment, or press Hint."],
+		["4", "The note up top keeps count. Stuck? Pause a moment, or press Hint."],
 	]
 	for row in rows:
 		var line := HBoxContainer.new()
@@ -2212,7 +2271,7 @@ func _build_intro() -> void:
 		line.add_child(num)
 		var text := Label.new()
 		text.text = row[1]
-		text.custom_minimum_size = Vector2(640, 0)
+		text.custom_minimum_size = Vector2(480, 0)
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_theme_font_size_override("font_size", 19)
 		text.add_theme_color_override("font_color", INK)
@@ -2220,7 +2279,7 @@ func _build_intro() -> void:
 		box.add_child(line)
 	var go := Button.new()
 	go.text = "Let's fix it"
-	go.custom_minimum_size = Vector2(260, 62)
+	go.custom_minimum_size = Vector2(260, 72)
 	go.size_flags_horizontal = SIZE_SHRINK_CENTER
 	go.add_theme_stylebox_override("normal", _primary_box(Color("e07a5f")))
 	go.add_theme_stylebox_override("hover", _primary_box(Color("e07a5f").lightened(0.1)))
@@ -2239,11 +2298,12 @@ func _build_arrival() -> void:
 	var parts := _card_shell()
 	arrival = parts[0]
 	var box: VBoxContainer = parts[1]
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 22)
+	var top := VBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
 	box.add_child(top)
 	arrival_portrait = Control.new()
 	arrival_portrait.custom_minimum_size = Vector2(150, 190)
+	arrival_portrait.size_flags_horizontal = SIZE_SHRINK_CENTER
 	arrival_portrait.mouse_filter = MOUSE_FILTER_IGNORE
 	arrival_portrait.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, arrival_portrait.size)
@@ -2255,7 +2315,7 @@ func _build_arrival() -> void:
 	top.add_child(arrival_portrait)
 	var text_col := VBoxContainer.new()
 	text_col.add_theme_constant_override("separation", 10)
-	text_col.custom_minimum_size = Vector2(560, 0)
+	text_col.custom_minimum_size = Vector2(540, 0)
 	top.add_child(text_col)
 	arrival_title = Label.new()
 	arrival_title.add_theme_font_override("font", Paint.bold())
@@ -2264,7 +2324,7 @@ func _build_arrival() -> void:
 	text_col.add_child(arrival_title)
 	arrival_note = Label.new()
 	arrival_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	arrival_note.custom_minimum_size = Vector2(560, 0)
+	arrival_note.custom_minimum_size = Vector2(540, 0)
 	arrival_note.add_theme_font_size_override("font_size", 20)
 	arrival_note.add_theme_color_override("font_color", INK)
 	text_col.add_child(arrival_note)
@@ -2280,7 +2340,7 @@ func _build_arrival() -> void:
 	text_col.add_child(problem_box)
 	arrival_problem = Label.new()
 	arrival_problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	arrival_problem.custom_minimum_size = Vector2(520, 0)
+	arrival_problem.custom_minimum_size = Vector2(500, 0)
 	arrival_problem.add_theme_font_size_override("font_size", 19)
 	arrival_problem.add_theme_color_override("font_color", Color("a0452f"))
 	problem_box.add_child(arrival_problem)
