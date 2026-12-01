@@ -2,6 +2,8 @@ extends Control
 
 const ThemeFactory = preload("res://scripts/theme_factory.gd")
 const RepairView = preload("res://scripts/repair_view.gd")
+const RepairView3D = preload("res://scripts/repair_view_3d.gd")
+const Bench3D = preload("res://scripts/bench3d.gd")
 const Backdrop = preload("res://scripts/backdrop.gd")
 const DeviceThumb = preload("res://scripts/device_thumb.gd")
 const Paint = preload("res://scripts/paint.gd")
@@ -18,7 +20,10 @@ var menu: Control
 var select_screen: Control
 var shop: Control
 var workshop: Control
+## The bench in use: the flat one, or the 3D one for gadgets with a model.
 var repair: Control
+var repair_flat: Control
+var repair_3d: Control
 var cards_row: HBoxContainer
 var day_tabs: HBoxContainer
 var shop_status: Label
@@ -42,11 +47,14 @@ func _ready() -> void:
 	_build_select()
 	_build_shop()
 	_build_workshop()
-	repair = RepairView.new()
-	repair.visible = false
-	repair.exited.connect(_show_select)
-	repair.next_requested.connect(_open_next)
-	add_child(repair)
+	repair_flat = RepairView.new()
+	repair_3d = RepairView3D.new()
+	for view in [repair_flat, repair_3d]:
+		view.visible = false
+		view.exited.connect(_show_select)
+		view.next_requested.connect(_open_next)
+		add_child(view)
+	repair = repair_flat
 	print("COZY_BENCH_READY devices=%d" % Catalog.devices.size())
 	_show_menu()
 
@@ -501,7 +509,8 @@ func _build_shop() -> void:
 func _show_only(screen: Control) -> void:
 	for s in [menu, select_screen, shop, workshop]:
 		s.visible = s == screen
-	repair.visible = false
+	repair_flat.visible = false
+	repair_3d.visible = false
 	backdrop.visible = true
 	_refresh_coins()
 
@@ -540,6 +549,9 @@ func _open_device(device: Dictionary) -> void:
 	select_screen.visible = false
 	shop.visible = false
 	workshop.visible = false
+	var other: Control = repair_flat if Bench3D.has_model(device) else repair_3d
+	other.visible = false
+	repair = repair_3d if Bench3D.has_model(device) else repair_flat
 	repair.start(device, Catalog.layout, Catalog.steps)
 
 
