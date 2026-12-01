@@ -1,13 +1,15 @@
 extends RefCounted
 
-## Data-driven repair. Every device walks the same step list.
+## Data-driven repair. Every device walks the same step list; steps a gadget
+## has no data for (no battery, no ribbons, no glass...) are already done.
 ## Parts are never dropped off the bench: a bad placement leaves them in the tray.
 ##
 ## Tools matter: each screw needs the driver that fits its head, the lid needs
-## the pry tool, and the tester probe finds which parts are dead. Nothing ever
-## fails for good; a wrong move is just refused and counted as a slip.
+## the pry tool, the tester finds dead parts, the iron warms loose joints and the
+## suction cup lifts cracked glass. Nothing ever fails for good; a wrong move is
+## just refused and counted as a slip, and an out-of-order move gets a gentle note.
 
-const TOOLS := ["hand", "phillips", "torx", "pry", "probe"]
+const TOOLS := ["hand", "phillips", "torx", "pry", "probe", "iron", "suction"]
 const SOCKETS := ["slot_a", "slot_b"]
 
 var device: Dictionary
@@ -21,6 +23,18 @@ var grime_done := {}
 var tested := {}
 var broken_out := {}
 var installed := {}
+## Keyed parts sit loose in their socket until they face the right way and are pressed in.
+## The value is 1 while the notch is on the wrong side, 0 once it lines up.
+var loose := {}
+var joints := {}
+var face_out := false
+var face_in := false
+var battery_out := false
+var battery_in := false
+var ribbons_open := {}
+var ribbons_shut := {}
+var shield_off := false
+var shield_back := false
 var sticker_on := false
 var powered := false
 var held := ""
@@ -42,6 +56,11 @@ func _init(p_device: Dictionary, p_steps: Array) -> void:
 		installed[part_id] = false
 	for slot in sockets():
 		tested[slot] = false
+	for id in device.get("solder", []):
+		joints[str(id)] = false
+	for id in device.get("ribbons", []):
+		ribbons_open[str(id)] = false
+		ribbons_shut[str(id)] = false
 
 
 func current_step() -> String:
@@ -53,6 +72,32 @@ func current_step() -> String:
 
 func is_complete() -> bool:
 	return powered and current_step() == "done"
+
+
+## Steps this gadget really uses, for the step tracker.
+func active_steps() -> Array:
+	var out: Array = []
+	for step in steps:
+		if uses_step(str(step)):
+			out.append(str(step))
+	return out
+
+
+func uses_step(step: String) -> bool:
+	match step:
+		"face_off", "face_on":
+			return has_face()
+		"battery_out", "battery_in":
+			return has_battery()
+		"unclip_ribbons", "clip_ribbons":
+			return not ribbons_open.is_empty()
+		"lift_shield", "shield_on":
+			return has_shield()
+		"solder":
+			return not joints.is_empty()
+		"place_sticker":
+			return has_sticker()
+	return true
 
 
 # ---------------------------------------------------------------- tools and scoring
@@ -84,7 +129,28 @@ func tool_for_step() -> String:
 			return "pry"
 		"diagnose":
 			return "probe"
+		"solder":
+			return "iron"
+		"face_off":
+			return "suction"
 	return "hand"
+
+
+## Every tool any step of this gadget needs; the shop uses it to tell which
+## gadgets wait on a tool the player has not bought yet.
+static func tools_needed(p_device: Dictionary) -> Array:
+	var out := ["pry", "probe"]
+	var heads := {str(p_device.get("screw_head", "phillips")): true}
+	var extra: Dictionary = p_device.get("screw_heads", {})
+	for key in extra.keys():
+		heads[str(extra[key])] = true
+	for head in heads.keys():
+		out.append(head)
+	if not p_device.get("solder", []).is_empty():
+		out.append("iron")
+	if p_device.get("face", null) is Dictionary:
+		out.append("suction")
+	return out
 
 
 func note_slip() -> void:
@@ -113,11 +179,32 @@ func has_sticker() -> bool:
 	return sticker is Dictionary and not str(sticker.get("id", "")).is_empty()
 
 
+func has_face() -> bool:
+	var face = device.get("face", null)
+	return face is Dictionary and not str(face.get("id", "")).is_empty()
+
+
+func has_battery() -> bool:
+	var battery = device.get("battery", null)
+	return battery is Dictionary and not str(battery.get("id", "")).is_empty()
+
+
+func has_shield() -> bool:
+	return bool(device.get("shield", false))
+
+
 func part_slot(part_id: String) -> String:
 	for part in device.get("parts", []):
 		if str(part.get("id", "")) == part_id:
 			return str(part.get("slot", ""))
 	return ""
+
+
+func is_keyed(part_id: String) -> bool:
+	for part in device.get("parts", []):
+		if str(part.get("id", "")) == part_id:
+			return bool(part.get("keyed", false))
+	return false
 
 
 func sticker_slot() -> String:
@@ -163,10 +250,38 @@ func unscrew(id: String) -> bool:
 	return true
 
 
+func remove_face() -> bool:
+	if current_step() != "face_off" or tool != "suction":
+		return false
+	face_out = true
+	return true
+
+
 func open_shell() -> bool:
 	if current_step() != "open_shell" or tool != "pry":
 		return false
 	shell_open = true
+	return true
+
+
+func remove_battery() -> bool:
+	if current_step() != "battery_out":
+		return false
+	battery_out = true
+	return true
+
+
+func unclip(id: String) -> bool:
+	if current_step() != "unclip_ribbons" or not ribbons_open.has(id) or ribbons_open[id]:
+		return false
+	ribbons_open[id] = true
+	return true
+
+
+func lift_shield() -> bool:
+	if current_step() != "lift_shield":
+		return false
+	shield_off = true
 	return true
 
 
@@ -199,23 +314,53 @@ func remove_broken(id: String) -> bool:
 func hold_good(id: String) -> bool:
 	if current_step() != "swap_parts":
 		return false
-	if not broken_out.get(id, false) or installed.get(id, false):
+	if not broken_out.get(id, false) or installed.get(id, false) or loose.has(id):
 		return false
 	held = "good:" + id
 	return true
 
 
+## Drops a new part into its socket. A keyed part lands loose and the wrong way
+## round, so it still needs turning and pressing in; others snap in at once.
 func place_good(id: String, slot_id: String) -> bool:
 	if current_step() != "swap_parts":
 		return false
-	if not broken_out.get(id, false) or installed.get(id, false):
+	if not broken_out.get(id, false) or installed.get(id, false) or loose.has(id):
 		return false
 	var own := part_slot(id)
 	if own.is_empty() or slot_id != own:
 		return false
-	installed[id] = true
 	if held == "good:" + id:
 		held = ""
+	if is_keyed(id):
+		loose[id] = 1
+	else:
+		installed[id] = true
+	return true
+
+
+func rotate_part(id: String) -> bool:
+	if current_step() != "swap_parts" or not loose.has(id):
+		return false
+	loose[id] = 1 - int(loose[id])
+	return true
+
+
+## Presses a loose keyed part home. Refused while the notch is on the wrong side.
+func seat_part(id: String) -> bool:
+	if current_step() != "swap_parts" or not loose.has(id) or int(loose[id]) != 0:
+		return false
+	loose.erase(id)
+	installed[id] = true
+	return true
+
+
+func solder(id: String) -> bool:
+	if current_step() != "solder" or tool != "iron":
+		return false
+	if not joints.has(id) or joints[id]:
+		return false
+	joints[id] = true
 	return true
 
 
@@ -242,6 +387,27 @@ func release_hold() -> void:
 	held = ""
 
 
+func place_shield() -> bool:
+	if current_step() != "shield_on":
+		return false
+	shield_back = true
+	return true
+
+
+func clip(id: String) -> bool:
+	if current_step() != "clip_ribbons" or not ribbons_shut.has(id) or ribbons_shut[id]:
+		return false
+	ribbons_shut[id] = true
+	return true
+
+
+func insert_battery() -> bool:
+	if current_step() != "battery_in":
+		return false
+	battery_in = true
+	return true
+
+
 func close_shell() -> bool:
 	if current_step() != "close_shell" or held != "":
 		return false
@@ -260,6 +426,13 @@ func rescrew(id: String) -> bool:
 	return true
 
 
+func place_face() -> bool:
+	if current_step() != "face_on":
+		return false
+	face_in = true
+	return true
+
+
 func power_on() -> bool:
 	if current_step() != "power_on":
 		return false
@@ -267,16 +440,25 @@ func power_on() -> bool:
 	return true
 
 
-## Puts a held or seated replacement back in the tray. Sealed gadgets stay sealed.
+## Is the inside covered by the shield right now?
+func shield_covering() -> bool:
+	return has_shield() and (not shield_off or shield_back)
+
+
+## Puts held, loose or seated replacements back in the tray. Once the shield or
+## lid is back on, the new parts are sealed in and stay put.
 func reset_parts() -> String:
 	held = ""
-	if shell_closed:
+	if shell_closed or shield_back:
 		return "sealed"
 	var changed := false
 	for id in installed.keys():
 		if installed[id]:
 			installed[id] = false
 			changed = true
+	if not loose.is_empty():
+		loose.clear()
+		changed = true
 	if sticker_on:
 		sticker_on = false
 		changed = true
@@ -292,8 +474,18 @@ func hint() -> Dictionary:
 				var screw_id := str(id)
 				if not screws_out[screw_id]:
 					return {"target": "screw_%s" % screw_id, "tool": need, "text": "Twist out the highlighted screw with the %s driver." % _tool_name(need)}
+		"face_off":
+			return {"target": "face", "tool": need, "text": "Hold the suction cup on the cracked %s, then pull it away." % _face_name()}
 		"open_shell":
 			return {"target": "shell", "tool": need, "text": "Pry the lid up with the pry tool."}
+		"battery_out":
+			return {"target": "battery", "tool": need, "text": "Slide the battery out to the tray."}
+		"unclip_ribbons":
+			for id in device.get("ribbons", []):
+				if not ribbons_open[str(id)]:
+					return {"target": "ribbon_%s" % str(id), "tool": need, "text": "Flick this ribbon latch up."}
+		"lift_shield":
+			return {"target": "shield", "tool": need, "text": "Lift the metal shield off and set it aside."}
 		"clean":
 			for id in device.get("grime", []):
 				var grime_id := str(id)
@@ -306,23 +498,32 @@ func hint() -> Dictionary:
 		"swap_parts":
 			for part in device.get("parts", []):
 				var part_id := str(part.get("id", ""))
+				var part_name := str(part.get("name", "part"))
 				if not broken_out[part_id]:
-					return {
-						"target": "broken_%s" % part_id,
-						"tool": need,
-						"text": "Pull out the dead %s." % str(part.get("name", "part")),
-					}
+					return {"target": "broken_%s" % part_id, "tool": need, "text": "Pull out the dead %s." % part_name}
+				if loose.has(part_id):
+					if int(loose[part_id]) != 0:
+						return {"target": "turn_%s" % part_id, "tool": need, "text": "Tap the %s to turn it so the notches line up." % part_name}
+					return {"target": "seat_%s" % part_id, "tool": need, "text": "Press and hold the %s to seat it." % part_name}
 			for part in device.get("parts", []):
 				var part_id := str(part.get("id", ""))
 				if not installed[part_id]:
-					return {
-						"target": "good_%s" % part_id,
-						"tool": need,
-						"text": "Snap in a new %s." % str(part.get("name", "part")),
-					}
+					return {"target": "good_%s" % part_id, "tool": need, "text": "Snap in a new %s." % str(part.get("name", "part"))}
+		"solder":
+			for id in device.get("solder", []):
+				if not joints[str(id)]:
+					return {"target": "joint_%s" % str(id), "tool": need, "text": "Hold the iron on this joint until it glows."}
 		"place_sticker":
 			var sticker_name := str(device["sticker"].get("name", "badge"))
 			return {"target": "sticker", "tool": need, "text": "Set the %s in its own slot." % sticker_name}
+		"shield_on":
+			return {"target": "shield", "tool": need, "text": "Set the shield back over the board."}
+		"clip_ribbons":
+			for id in device.get("ribbons", []):
+				if not ribbons_shut[str(id)]:
+					return {"target": "ribbon_%s" % str(id), "tool": need, "text": "Press this ribbon latch down."}
+		"battery_in":
+			return {"target": "battery", "tool": need, "text": "Slide the battery back into its bay."}
 		"close_shell":
 			return {"target": "shell", "tool": need, "text": "Close the shell."}
 		"rescrew":
@@ -330,11 +531,19 @@ func hint() -> Dictionary:
 				var screw_id := str(id)
 				if not screws_in[screw_id]:
 					return {"target": "screw_%s" % screw_id, "tool": need, "text": "Put this screw back with the %s driver." % _tool_name(need)}
+		"face_on":
+			return {"target": "face", "tool": need, "text": "Fit the new %s." % _face_name()}
 		"power_on":
 			return {"target": "power", "tool": need, "text": "Press power."}
 		_:
 			return {"target": "", "tool": "hand", "text": "It works."}
 	return {"target": "", "tool": "hand", "text": ""}
+
+
+func _face_name() -> String:
+	if not has_face():
+		return "glass"
+	return str(device["face"].get("name", "glass")).to_lower()
 
 
 static func _tool_name(name: String) -> String:
@@ -347,6 +556,10 @@ static func _tool_name(name: String) -> String:
 			return "pry"
 		"probe":
 			return "tester"
+		"iron":
+			return "soldering iron"
+		"suction":
+			return "suction cup"
 	return "bare hand"
 
 
@@ -354,8 +567,16 @@ func _done(step: String) -> bool:
 	match step:
 		"unscrew":
 			return _all_true(screws_out)
+		"face_off":
+			return not has_face() or face_out
 		"open_shell":
 			return shell_open
+		"battery_out":
+			return not has_battery() or battery_out
+		"unclip_ribbons":
+			return _none_or_all(ribbons_open)
+		"lift_shield":
+			return not has_shield() or shield_off
 		"clean":
 			return _all_true(grime_done)
 		"diagnose":
@@ -366,12 +587,22 @@ func _done(step: String) -> bool:
 				if not broken_out.get(part_id, false) or not installed.get(part_id, false):
 					return false
 			return not device.get("parts", []).is_empty()
+		"solder":
+			return _none_or_all(joints)
 		"place_sticker":
 			return (not has_sticker()) or sticker_on
+		"shield_on":
+			return not has_shield() or shield_back
+		"clip_ribbons":
+			return _none_or_all(ribbons_shut)
+		"battery_in":
+			return not has_battery() or battery_in
 		"close_shell":
 			return shell_closed
 		"rescrew":
 			return _all_true(screws_in)
+		"face_on":
+			return not has_face() or face_in
 		"power_on":
 			return powered
 		_:
@@ -385,3 +616,7 @@ func _all_true(flags: Dictionary) -> bool:
 		if not flags[key]:
 			return false
 	return true
+
+
+func _none_or_all(flags: Dictionary) -> bool:
+	return flags.is_empty() or _all_true(flags)
