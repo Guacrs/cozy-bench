@@ -59,8 +59,12 @@ const TAP_TIME := 0.3
 const SOLDER_TIME := 1.2
 const FLICK_DISTANCE := 40.0
 const SHIELD_SNAP := 170.0
-## Pointers stay hidden after the first repair until the player pauses this long.
+## Words and pointers stay hidden until the player pauses this long (shorter on
+## the very first gadget), slips, or presses Hint.
 const IDLE_BEFORE_HELP := 6.0
+const IDLE_BEFORE_HELP_FIRST := 2.5
+## How far the wrong way a screw is turned before the gentle reminder shows.
+const WRONG_WAY_NOTE := PI * 0.6
 
 var device: Dictionary = {}
 var layout: Dictionary = {}
@@ -110,6 +114,7 @@ var gesture_start := Vector2.ZERO
 var last_angle := 0.0
 var has_angle := false
 var hold_time := 0.0
+var wrong_way := 0.0
 var drag_rect := Rect2()
 var grab_offset := Vector2.ZERO
 
@@ -525,7 +530,7 @@ func _release() -> void:
 			else:
 				_slip("The badge has one spot, marked with a dashed outline.")
 			session.release_hold()
-	elif gesture == "twist" and absf(float(twist.get(gesture_id, 0.0))) < 0.15 and pointer.distance_to(gesture_start) < 12.0:
+	elif gesture == "twist" and absf(float(twist.get(gesture_id, 0.0))) < 0.15 and pointer.distance_to(gesture_start) < 12.0 and _now() >= toast_until:
 		# A plain tap on a screw: explain the motion instead of doing nothing.
 		_toast("Twist it: circle your finger around the screw.")
 		boost_until = _now() + 2.5
@@ -639,29 +644,53 @@ func _begin_twist(id: String) -> void:
 		return
 	gesture = "twist"
 	gesture_id = id
+	wrong_way = 0.0
 	twist[id] = float(twist.get(id, 0.0))
 
 
+## Where a screw sits on screen. The 3D bench overrides this.
+func _twist_center(id: String) -> Vector2:
+	return Reach.rect(layout["screws"][id]).get_center()
+
+
+## Lefty-loosey, righty-tighty: on screen, counterclockwise loosens and
+## clockwise tightens. twist[id] holds progress (0 up to TWIST_NEEDED); going
+## the wrong way unwinds it but never below zero, and after a little while a
+## gentle note says which way to turn. Nothing is lost and it never counts as a slip.
+static func twist_gain(step: String, d: float) -> float:
+	# Screen y points down, so a negative angle change is counterclockwise.
+	return -d if step == "unscrew" else d
+
+
 func _twist_to(point: Vector2) -> void:
-	var c: Vector2 = Reach.rect(layout["screws"][gesture_id]).get_center()
+	var c := _twist_center(gesture_id)
+	if c == Vector2.INF:
+		_end_gesture()
+		return
 	var offset := point - c
 	if offset.length() < 10.0:
 		return
 	var a := offset.angle()
 	if has_angle:
-		var d := wrapf(a - last_angle, -PI, PI)
-		var before := absf(float(twist[gesture_id]))
-		twist[gesture_id] = float(twist[gesture_id]) + d
-		var after := absf(float(twist[gesture_id]))
+		var gain := twist_gain(session.current_step(), wrapf(a - last_angle, -PI, PI))
+		var before := float(twist[gesture_id])
+		var after := clampf(before + gain, 0.0, TWIST_NEEDED)
+		twist[gesture_id] = after
 		if int(after / (PI * 0.5)) != int(before / (PI * 0.5)):
 			audio.play("tick")
+		if gain < 0.0:
+			wrong_way -= gain
+			if wrong_way >= WRONG_WAY_NOTE and after <= 0.0:
+				_toast("Lefty-loosey: turn it the other way." if session.current_step() == "unscrew" else "Righty-tighty: turn it the other way.")
+				boost_until = _now() + 2.5
+				wrong_way = 0.0
 	last_angle = a
 	has_angle = true
-	if absf(float(twist[gesture_id])) >= TWIST_NEEDED:
+	if float(twist[gesture_id]) >= TWIST_NEEDED:
 		var id := gesture_id
 		_end_gesture()
 		twist.erase(id)
-		var home: Vector2 = Reach.rect(layout["screws"][id]).get_center()
+		var home := _twist_center(id)
 		var dish: Vector2 = Reach.rect(layout["screw_dish"][id]).get_center()
 		if session.current_step() == "unscrew" and session.unscrew(id):
 			_progress_made()
@@ -1090,7 +1119,8 @@ func _on_reset_pressed() -> void:
 func _guide_on() -> bool:
 	if session == null or session.is_complete() or celebrating:
 		return false
-	return tutorial or _now() < boost_until or _now() - last_progress > IDLE_BEFORE_HELP
+	var idle := IDLE_BEFORE_HELP_FIRST if tutorial else IDLE_BEFORE_HELP
+	return _now() < boost_until or _now() - last_progress > idle
 
 
 # ---------------------------------------------------------------- drawing
@@ -1679,7 +1709,7 @@ func _draw_screws() -> void:
 			# Turning lifts the screw toward the viewer as it backs out.
 			if k > 0.0:
 				draw_circle(home + Vector2(2, 4), 22 + 6 * k, Color(0, 0, 0, 0.15 * k))
-			Paint.screw(self, home, 21 + 4 * k, turned, head)
+			Paint.screw(self, home, 21 + 4 * k, -turned, head)
 			if gesture == "twist" and gesture_id == key:
 				draw_arc(home, 34, -PI * 0.5, -PI * 0.5 + TAU * k, 40, AMBER, 5.0, true)
 		elif not session.screws_in.get(key, false):
@@ -1895,12 +1925,15 @@ func _draw_ripples(c: Vector2, period: float) -> void:
 
 
 ## A fingertip circling the screw with a curved arrow: the twist motion.
+## Counterclockwise to loosen, clockwise to tighten.
 func _draw_twist_guide(c: Vector2) -> void:
 	var col := Color(1.0, 0.85, 0.45, 0.9)
+	var loosen: bool = session.current_step() == "unscrew"
 	draw_arc(c, 40, -PI * 0.3, PI * 1.2, 32, col, 4.0, true)
-	var tip := c + Vector2(cos(PI * 1.2), sin(PI * 1.2)) * 40
-	Paint.arrow_head(self, tip, Vector2(-sin(PI * 1.2), cos(PI * 1.2)) * -1.0, 16, col)
-	var a := -anim_t * 3.0
+	var end := -PI * 0.3 if loosen else PI * 1.2
+	var tangent := Vector2(sin(end), -cos(end)) if loosen else Vector2(-sin(end), cos(end))
+	Paint.arrow_head(self, c + Vector2(cos(end), sin(end)) * 40, tangent, 16, col)
+	var a := anim_t * 3.0 * (-1.0 if loosen else 1.0)
 	_draw_finger(c + Vector2(cos(a), sin(a)) * 40 + Vector2(-4, -4))
 
 
@@ -1921,7 +1954,12 @@ func _draw_finger(tip: Vector2) -> void:
 
 func _draw_card() -> void:
 	var info := _instruction()
-	Paint.panel(self, CARD, 18, CREAM, 1.0)
+	# Words only when they help: after a pause, a slip, a note, or Hint.
+	# Otherwise the card shrinks to a slim strip with the row of steps.
+	var toasting := _now() < toast_until and not toast_text.is_empty()
+	var talking := toasting or _guide_on()
+	var panel := CARD if talking else Rect2(CARD.position + Vector2(0, 46), CARD.size - Vector2(0, 46))
+	Paint.panel(self, panel, 18, CREAM, 1.0)
 	var verb := str(info["verb"])
 	var verb_colors := {
 		"TWIST": Color("e07a5f"), "PRY": Color("c98a2b"), "SCRUB": Color("9a7b4f"), "TEST": Color("7b6aa8"),
@@ -1929,16 +1967,17 @@ func _draw_card() -> void:
 		"LIFT": Color("c0563f"), "SLIDE": Color("5b8fb0"), "FLICK": Color("c98a2b"), "PRESS": MOSS,
 		"HEAT": Color("d9783a"), "TURN": Color("7b6aa8"),
 	}
-	var vc: Color = verb_colors.get(verb, MOSS)
-	var pill := Rect2(CARD.position + Vector2(14, 12), Vector2(92, 36))
-	Paint.round_rect(self, pill, 18, vc.lightened(0.1), vc.darkened(0.1))
-	Paint.text_center(self, pill, verb, 17, CREAM, true)
-	var text := str(info["text"])
-	var color := INK
-	if _now() < toast_until and not toast_text.is_empty():
-		text = toast_text
-		color = Color("a0452f")
-	Paint.text_left(self, CARD.position + Vector2(118, 37), text, 18, color, CARD.size.x - 128, true)
+	if talking:
+		var vc: Color = verb_colors.get(verb, MOSS)
+		var pill := Rect2(CARD.position + Vector2(14, 12), Vector2(92, 36))
+		Paint.round_rect(self, pill, 18, vc.lightened(0.1), vc.darkened(0.1))
+		Paint.text_center(self, pill, verb, 17, CREAM, true)
+		var text := str(info["text"])
+		var color := INK
+		if toasting:
+			text = toast_text
+			color = Color("a0452f")
+		Paint.text_left(self, CARD.position + Vector2(118, 37), text, 18, color, CARD.size.x - 128, true)
 	# Step tracker.
 	var steps := _visible_steps()
 	var current: String = session.current_step()
