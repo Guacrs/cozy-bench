@@ -1,16 +1,23 @@
 extends RefCounted
 
 ## One dirty piece at a time, big in the middle of the mat. Grime is a small
-## texture; scrubbing punches clear holes in it so the clean color shows through.
-## The mask stays tiny on purpose, so a phone is only painting a few dozen pixels.
+## texture over the piece's own art; a soft round brush thins it out so the
+## clean color shows through. The mask stays small (80 x 80) so a phone only
+## repaints a few hundred pixels per stamp.
 
 const Paint = preload("res://scripts/paint.gd")
 const MatParts = preload("res://scripts/mat_parts.gd")
 
-const MASK := 72
-const STAMP := 18
-const CLEAR_AT := 0.95
-const PART := Rect2(120, 240, 480, 500)
+const MASK := 80
+## The brush is round on screen whatever the piece's shape.
+const BRUSH_PX := 66.0
+## How much one pass of the brush lifts at its centre; edges lift less, so
+## the grime thins out softly instead of vanishing in hard-edged holes.
+const STRENGTH := 0.72
+## Once this much is clean the last specks wipe away by themselves, so nobody
+## hunts for a stray pixel in a corner.
+const CLEAR_AT := 0.93
+const PART := Rect2(50, 230, 620, 520)
 const BAR := Rect2(36, 900, 648, 44)
 const LABEL := Rect2(36, 856, 648, 36)
 
@@ -25,6 +32,9 @@ var mask: Image
 var mask_tex: ImageTexture
 var solid := 0
 var cleared := 0
+## Where the last stamp landed, so a fast swipe still wipes a continuous stripe.
+var last_point := Vector2.INF
+var tex_stale := false
 
 
 func reset() -> void:
@@ -96,7 +106,8 @@ func pointer_down(session, point: Vector2) -> String:
 		if need == "spray":
 			return "The %s wants the spray bottle." % str(part.get("name", "piece"))
 		return "The %s wants the sponge." % str(part.get("name", "piece"))
-	_stamp(session, point)
+	last_point = Vector2.INF
+	_stroke(session, point)
 	return ""
 
 
@@ -106,7 +117,25 @@ func pointer_move(session, point: Vector2) -> void:
 	var part: Dictionary = session.clean_part(shown_id)
 	if str(session.tool) != str(part.get("tool", "sponge")):
 		return
-	_stamp(session, point)
+	_stroke(session, point)
+
+
+## Stamps along the path from the last point, half a brush apart.
+func _stroke(session, point: Vector2) -> void:
+	if last_point == Vector2.INF or phase != "closeup":
+		last_point = point
+		_stamp(session, point)
+		_push_tex()
+		return
+	var step_px := BRUSH_PX * 0.5
+	var steps := clampi(int(ceil(last_point.distance_to(point) / step_px)), 1, 24)
+	var from := last_point
+	last_point = point
+	for i in range(1, steps + 1):
+		if phase != "closeup":
+			return
+		_stamp(session, from.lerp(point, float(i) / float(steps)))
+	_push_tex()
 
 
 func take_cleaned() -> bool:
@@ -125,29 +154,58 @@ func draw(canvas: CanvasItem, session, now: float) -> void:
 		return
 	# The close-up covers the mat. The piece slides in from its own spot.
 	canvas.draw_rect(Rect2(10, 130, 700, 934), Color("1d4e73"))
+	var part: Dictionary = session.clean_part(shown_id)
 	if phase == "spotless":
-		_draw_piece(canvas, session, _part_by_id(session, shown_id), PART, false)
+		var rect := fitted(session, PART)
+		_draw_piece(canvas, part, rect, false)
 		_draw_sparkles(canvas, now)
-		Paint.text_center(canvas, Rect2(PART.position.x, PART.position.y + 24, PART.size.x, 64), "Spotless!", 48, Color("f6ebd7"), true)
+		Paint.text_center(canvas, Rect2(PART.position.x, rect.position.y - 84, PART.size.x, 64), "Spotless!", 48, Color("f6ebd7"), true)
 	else:
 		var rect := visual_rect(session)
-		_draw_piece(canvas, session, _part_by_id(session, shown_id), rect, true)
-		var part: Dictionary = session.clean_part(shown_id)
-		Paint.text_center(canvas, Rect2(rect.position.x, rect.end.y + 8, rect.size.x, 32), str(part.get("name", "")), 22, Color("f6ebd7"), true)
+		_draw_piece(canvas, part, rect, true)
+		Paint.text_center(canvas, Rect2(rect.position.x, rect.end.y + 12, rect.size.x, 32), str(part.get("name", "")), 22, Color("f6ebd7"), true)
 	_draw_bar(canvas, session)
 
 
 func visual_rect(session) -> Rect2:
 	var home := _home(session, shown_id)
+	var big := fitted(session, PART)
 	if phase != "closeup":
 		return home
-	return Rect2(home.position.lerp(PART.position, slide), home.size.lerp(PART.size, slide))
+	return Rect2(home.position.lerp(big.position, slide), home.size.lerp(big.size, slide))
+
+
+## The piece at its own proportions inside a box: a back cover stays wide and
+## short, a lens stays round.
+func fitted(session, box: Rect2) -> Rect2:
+	var natural := _natural_size(session, shown_id)
+	var k := minf(box.size.x / natural.x, box.size.y / natural.y)
+	var size := natural * k
+	return Rect2(box.get_center() - size * 0.5, size)
+
+
+func _natural_size(session, id: String) -> Vector2:
+	var part: Dictionary = session.clean_part(id)
+	var shape := str(part.get("shape", "panel"))
+	if shape in ["lens", "ring", "button", "screw"]:
+		return Vector2.ONE
+	var spot := MatParts.rect_of(MatParts.by_id(session.device, id))
+	if spot.size.x > 4.0 and spot.size.y > 4.0:
+		return spot.size
+	var model = session.device.get("model", null)
+	if model is Dictionary:
+		var size: Array = model.get("size", [3.4, 2.0, 0.6])
+		return Vector2(float(size[0]), float(size[1]))
+	return Vector2(1.0, 0.9)
 
 
 func _home(session, id: String) -> Rect2:
 	var part: Dictionary = MatParts.by_id(session.device, id)
 	if not part.is_empty():
-		return MatParts.rect_of(part)
+		return MatParts.fit(MatParts.rect_of(part).grow(-6), part)
+	if bool(session.clean_part(id).get("on_gadget", false)):
+		# Cleaned where it sits: the close-up grows out of the open gadget.
+		return Rect2(240, 290, 240, 150)
 	return slot_rect(_index_of(session, id))
 
 
@@ -189,61 +247,117 @@ func _stamp(session, point: Vector2) -> void:
 	if rect.size.x < 1.0 or rect.size.y < 1.0:
 		return
 	var local := (point - rect.position) / rect.size
-	var mx := int(local.x * MASK)
-	var my := int(local.y * MASK)
-	var shape := str(session.clean_part(shown_id).get("shape", "panel"))
+	var mx := local.x * MASK
+	var my := local.y * MASK
+	var rx := BRUSH_PX / rect.size.x * MASK
+	var ry := BRUSH_PX / rect.size.y * MASK
 	var changed := false
-	for y in range(maxi(0, my - STAMP), mini(MASK, my + STAMP + 1)):
-		for x in range(maxi(0, mx - STAMP), mini(MASK, mx + STAMP + 1)):
-			if Vector2(x - mx, y - my).length() > float(STAMP):
+	for y in range(maxi(0, int(my - ry)), mini(MASK, int(my + ry) + 1)):
+		for x in range(maxi(0, int(mx - rx)), mini(MASK, int(mx + rx) + 1)):
+			var d := Vector2((x + 0.5 - mx) / rx, (y + 0.5 - my) / ry).length()
+			if d > 1.0:
 				continue
-			if not _inside(shape, x, y):
+			var c := mask.get_pixel(x, y)
+			if c.a <= 0.0:
 				continue
-			if mask.get_pixel(x, y).a < 0.2:
-				continue
-			mask.set_pixel(x, y, Color(0, 0, 0, 0))
-			cleared += 1
+			var was := c.a
+			c.a = maxf(0.0, c.a - STRENGTH * (1.0 - d * d))
+			mask.set_pixel(x, y, c)
 			changed = true
+			if was >= 0.06 and c.a < 0.06:
+				cleared += 1
 	if not changed:
 		return
-	if mask_tex == null:
-		mask_tex = ImageTexture.create_from_image(mask)
-	else:
-		mask_tex.update(mask)
 	coverage = 0.0 if solid == 0 else float(cleared) / float(solid)
 	if coverage >= CLEAR_AT and session.clean(shown_id):
+		mask.fill(Color(0, 0, 0, 0))
 		coverage = 1.0
 		phase = "spotless"
 		phase_left = 0.9
 		just_cleaned = true
+	tex_stale = true
 
 
+func _push_tex() -> void:
+	if not tex_stale or mask == null:
+		return
+	tex_stale = false
+	if mask_tex == null:
+		mask_tex = ImageTexture.create_from_image(mask)
+	else:
+		mask_tex.update(mask)
+
+
+## Grime as a layer of blotchy brown: big soft patches, smaller specks, and a
+## few dark flecks, with the outline of the piece kept soft at the edge.
 func _fresh_mask(session) -> void:
 	var shape := str(session.clean_part(shown_id).get("shape", "panel"))
+	var seed_value := shown_id.hash()
 	mask = Image.create(MASK, MASK, false, Image.FORMAT_RGBA8)
 	solid = 0
 	cleared = 0
+	var light := Color(0.52, 0.41, 0.26)
+	var dark := Color(0.29, 0.21, 0.12)
 	for y in MASK:
 		for x in MASK:
-			if _inside(shape, x, y):
-				var n := (x * 3 + y * 5) % 7
-				mask.set_pixel(x, y, Color(0.40 + n * 0.018, 0.30, 0.18, 0.95))
-				solid += 1
-			else:
+			var cover := _edge_cover(shape, x, y)
+			if cover <= 0.0:
 				mask.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var n := 0.55 * _noise(seed_value, x / 14.0, y / 14.0) + 0.3 * _noise(seed_value + 7, x / 5.0, y / 5.0) + 0.15 * Paint.hash01(seed_value + x * 131 + y * 977)
+			var col := light.lerp(dark, clampf(n, 0.0, 1.0))
+			if Paint.hash01(seed_value + x * 37 + y * 101) > 0.965:
+				col = dark.darkened(0.3)
+			col.a = (0.82 + 0.16 * n) * cover
+			mask.set_pixel(x, y, col)
+			if cover >= 0.5:
+				solid += 1
 	mask_tex = ImageTexture.create_from_image(mask)
 	coverage = 0.0
 
 
+## How much of a mask pixel lies inside the piece (2x2 samples), so the grime
+## edge follows the piece's outline smoothly.
+func _edge_cover(shape: String, x: int, y: int) -> float:
+	var hits := 0
+	for sy in 2:
+		for sx in 2:
+			if _inside_at(shape, Vector2(x + 0.25 + sx * 0.5, y + 0.25 + sy * 0.5)):
+				hits += 1
+	return hits / 4.0
+
+
+## Smooth value noise in 0..1.
+func _noise(seed_value: int, fx: float, fy: float) -> float:
+	var ix := int(floor(fx))
+	var iy := int(floor(fy))
+	var tx := fx - ix
+	var ty := fy - iy
+	tx = tx * tx * (3.0 - 2.0 * tx)
+	ty = ty * ty * (3.0 - 2.0 * ty)
+	var a := Paint.hash01(seed_value + ix * 73 + iy * 919)
+	var b := Paint.hash01(seed_value + (ix + 1) * 73 + iy * 919)
+	var c := Paint.hash01(seed_value + ix * 73 + (iy + 1) * 919)
+	var d := Paint.hash01(seed_value + (ix + 1) * 73 + (iy + 1) * 919)
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
+
+
 func _inside(shape: String, x: int, y: int) -> bool:
-	var p := Vector2(x + 0.5, y + 0.5)
+	return _inside_at(shape, Vector2(x + 0.5, y + 0.5))
+
+
+func _inside_at(shape: String, p: Vector2) -> bool:
 	var mid := Vector2(MASK, MASK) * 0.5
-	if shape == "lens" or shape == "button":
+	if shape == "lens" or shape == "button" or shape == "screw":
 		return p.distance_to(mid) <= float(MASK) * 0.46
 	if shape == "ring":
 		var d := p.distance_to(mid)
-		return d <= float(MASK) * 0.46 and d >= float(MASK) * 0.22
-	var radius := 8.0 if shape == "shell" else 4.0
+		return d <= float(MASK) * 0.42 and d >= float(MASK) * 0.22
+	var radius := 4.0
+	if shape == "shell":
+		radius = 10.0
+	elif shape == "cover":
+		radius = 12.0
 	var box := Rect2(1, 1, MASK - 2, MASK - 2).grow(-radius)
 	var nearest := Vector2(clampf(p.x, box.position.x, box.end.x), clampf(p.y, box.position.y, box.end.y))
 	return p.distance_to(nearest) <= radius
@@ -261,35 +375,28 @@ func _draw_overview(canvas: CanvasItem, session) -> void:
 		_draw_tool_icon(canvas, icon, str(part.get("tool", "sponge")))
 
 
-func _draw_piece(canvas: CanvasItem, _session, part: Dictionary, rect: Rect2, dirty: bool) -> void:
+## The piece drawn the way it looks on the mat, then its grime on top, then
+## its outline again so the dirt never fuzzes past the edge.
+func _draw_piece(canvas: CanvasItem, part: Dictionary, rect: Rect2, dirty: bool) -> void:
 	if part.is_empty() or rect.size.x < 8.0:
 		return
-	var shape := str(part.get("shape", "panel"))
-	var color := Color.html(str(part.get("clean", "e7d3b0")))
-	if shape == "lens" or shape == "button":
-		var radius := minf(rect.size.x, rect.size.y) * 0.46
-		canvas.draw_circle(rect.get_center(), radius, color)
-		canvas.draw_arc(rect.get_center(), radius, 0, TAU, 40, color.darkened(0.28), 4.0, true)
+	var art := {"id": str(part.get("id", "")), "shape": str(part.get("shape", "panel")), "color": str(part.get("clean", "e7d3b0"))}
+	MatParts.draw_part(canvas, rect, art, 1.0)
+	if dirty and mask_tex != null and phase == "closeup":
+		canvas.draw_texture_rect(mask_tex, rect, false)
+		_outline(canvas, art, rect)
+
+
+func _outline(canvas: CanvasItem, art: Dictionary, rect: Rect2) -> void:
+	var shape := str(art["shape"])
+	var ink := Color.html(str(art["color"])).darkened(0.42)
+	if shape in ["lens", "button", "screw"]:
+		canvas.draw_arc(rect.get_center(), minf(rect.size.x, rect.size.y) * 0.46, 0, TAU, 48, ink, 3.0, true)
 	elif shape == "ring":
-		var outer := minf(rect.size.x, rect.size.y) * 0.46
-		canvas.draw_circle(rect.get_center(), outer, color)
-		canvas.draw_circle(rect.get_center(), outer * 0.48, Color(0.12, 0.28, 0.4, 0.55))
+		canvas.draw_arc(rect.get_center(), minf(rect.size.x, rect.size.y) * 0.42, 0, TAU, 48, ink, 3.0, true)
 	else:
-		var radius := 42.0 if shape == "shell" else 22.0
-		Paint.round_rect(canvas, rect, radius, color, color.darkened(0.14))
-		if shape == "shell":
-			Paint.round_outline(canvas, rect.grow(-10), radius - 6, color.darkened(0.22), 4.0)
-		if shape == "glass":
-			Paint.round_rect(canvas, Rect2(rect.position + Vector2(rect.size.x * 0.12, rect.size.y * 0.1), Vector2(rect.size.x * 0.34, maxf(10.0, rect.size.y * 0.08))), 8, Color(1, 1, 1, 0.4), Color(1, 1, 1, 0.05))
-	if dirty and mask_tex != null and (str(part.get("id", "")) == shown_id or phase == "overview"):
-		if phase == "overview":
-			var wash := Color(0.42, 0.32, 0.2, 0.88)
-			if shape == "lens":
-				canvas.draw_circle(rect.get_center(), minf(rect.size.x, rect.size.y) * 0.46, wash)
-			else:
-				Paint.round_rect(canvas, rect, 22, wash, wash)
-		else:
-			canvas.draw_texture_rect(mask_tex, rect, false)
+		var radius := minf(rect.size.x, rect.size.y) * 0.14 if shape == "cover" else 12.0
+		Paint.round_outline(canvas, rect, radius, ink, 3.0)
 
 
 func _draw_sparkles(canvas: CanvasItem, now: float) -> void:
@@ -319,7 +426,7 @@ func _draw_bar(canvas: CanvasItem, session) -> void:
 		var fill := BAR
 		fill.size.x = maxf(18.0, BAR.size.x * clampf(amount, 0.0, 1.0))
 		Paint.round_rect(canvas, fill, 16, Color("b7d7a8"), Color("6e8b74"))
-	var text := "Spotless!" if phase == "spotless" else "%d%%" % int(round(amount * 100.0))
+	var text := "%d%%" % int(round(amount * 100.0))
 	Paint.text_center(canvas, LABEL, text, 26, Color("f6ebd7"), true)
 
 

@@ -108,7 +108,7 @@ func _press(point: Vector2) -> void:
 	if step == "rescrew":
 		for raw in device.get("screws", []):
 			var id := str(raw)
-			if not session.screws_in.get(id, false) and not seated.has(id) and Reach.rect(layout["screw_dish"][id]).has_point(point):
+			if not session.screws_in.get(id, false) and not seated.has(id) and _screw_spot(id).has_point(point):
 				_seat_screw_3d(id)
 				return
 	if step == "power_on" and Reach.rect(layout["power"]).has_point(point):
@@ -368,6 +368,11 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Where a screw waiting in the dish is drawn, as a 76 px touch spot.
+func _screw_spot(id: String) -> Rect2:
+	return Rect2(_screw_park(id) - Vector2(38, 38), Vector2(76, 76))
+
+
 func _remove_origin() -> Vector2:
 	var shell := Bench3D.find(_targets(), "shell")
 	if not shell.is_empty():
@@ -446,7 +451,7 @@ func _draw_guide() -> void:
 	if step == "rescrew":
 		var sid := target_id.trim_prefix("screw_")
 		if not seated.has(sid):
-			var dc: Vector2 = Reach.rect(layout["screw_dish"][sid]).get_center()
+			var dc: Vector2 = _screw_park(sid)
 			_draw_ripples(dc, 1.2)
 			_draw_finger(dc + Vector2(12, 16))
 			return
