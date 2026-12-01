@@ -27,6 +27,8 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		if v.arrival.visible:
 			v._dismiss_arrival()
 		v.intro.visible = false
+		if index == 0:
+			_quiet_and_lefty(device)
 		var result := _play(device)
 		var ok: bool = result == "ok" and v.session.is_complete() and v.session.slips == 0
 		_expect(ok, "touch playthrough finishes %s (%s, slips %d)" % [device["id"], result, v.session.slips])
@@ -103,6 +105,24 @@ func _pmove(pv: Control, pos: Vector2) -> void:
 	pv._gui_input(e)
 
 
+## The card stays quiet until the player pauses, and a screw only loosens
+## counterclockwise: the wrong way changes nothing and gives a gentle reminder.
+func _quiet_and_lefty(device: Dictionary) -> void:
+	var s = v.session
+	_expect(not v._guide_on(), "the card stays quiet while the player is busy")
+	_tick(7.0)
+	_expect(v._guide_on(), "after a pause, words and a pointer show up")
+	var id := str(device["screws"][0])
+	_tap(_c("tools", s.screw_head(id)))
+	_twist(_c("screws", id), false)
+	_twist(_c("screws", id), false)
+	_expect(not s.screws_out[id] and float(v.twist.get(id, 0.0)) == 0.0 and s.slips == 0, "turning a screw clockwise doesn't loosen it and costs nothing")
+	_expect(v.toast_text.begins_with("Lefty-loosey"), "turning the wrong way gently says lefty-loosey (%s)" % v.toast_text)
+	_twist(_c("screws", id), true)
+	_expect(s.screws_out[id], "turning it counterclockwise loosens it")
+	_tap(_c("tools", s.screw_head(id)))
+
+
 ## Reaching for a later step gives a kind note and never costs a slip.
 func _gentle_notes(main: Node, devices: Array) -> void:
 	var layered: Dictionary = {}
@@ -162,7 +182,7 @@ func _touch(target: String, step: String) -> void:
 		var id := target.trim_prefix("screw_")
 		if step == "rescrew":
 			_tap(_c("screw_dish", id))
-		_twist(_c("screws", id))
+		_twist(_c("screws", id), step == "unscrew")
 	elif target == "face":
 		if step == "face_off":
 			_btn(c, true)
@@ -270,11 +290,12 @@ func _drag_to(a: Vector2, b: Vector2) -> void:
 	_btn(b, false)
 
 
-func _twist(center: Vector2) -> void:
+## Circles a finger around a screw: counterclockwise to loosen, clockwise to tighten.
+func _twist(center: Vector2, loosen: bool = true) -> void:
 	var r := 30.0
 	_btn(center + Vector2(r, 0), true)
 	for i in 20:
-		var a := i * TAU / 16.0
+		var a := i * TAU / 16.0 * (-1.0 if loosen else 1.0)
 		_move(center + Vector2(cos(a), sin(a)) * r)
 	_btn(center + Vector2(r, 0), false)
 

@@ -523,6 +523,9 @@ func _bench3d(devices: Array, steps: Array) -> void:
 	_expect(_compiles("res://scripts/repair_view_3d.gd"), "3D repair view compiles")
 	_expect(_compiles("res://scripts/gadget_model.gd"), "3D gadget model compiles")
 	_expect(Bench3D.has_model(devices[0]), "the tutorial gadget is a 3D model")
+	var view = load("res://scripts/repair_view.gd")
+	_expect(view.twist_gain("unscrew", -0.5) > 0.0 and view.twist_gain("unscrew", 0.5) < 0.0, "screws loosen counterclockwise (lefty-loosey)")
+	_expect(view.twist_gain("rescrew", 0.5) > 0.0 and view.twist_gain("rescrew", -0.5) < 0.0, "screws tighten clockwise (righty-tighty)")
 	for face in Bench3D.FACES:
 		var n: Vector3 = Bench3D.showcase(face) * Bench3D.normal_of(face)
 		_expect(n.distance_to(Vector3(0, 0, 1)) < 0.001, "turning the %s face up points it at the camera" % face)
