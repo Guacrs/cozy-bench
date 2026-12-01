@@ -187,6 +187,7 @@ func _progress() -> void:
 	_expect(not store.is_complete("lumen_pocket"), "a fresh save has no completed gadgets")
 	store.mark_complete("lumen_pocket")
 	store.muted = true
+	store.intro_seen = true
 	store.save_data()
 	var loaded = ProgressStore.new()
 	loaded.path = path
@@ -194,6 +195,7 @@ func _progress() -> void:
 	_expect(loaded.is_complete("lumen_pocket"), "autosave keeps a repaired gadget")
 	_expect(not loaded.is_complete("nook_pad"), "autosave does not mark every gadget repaired")
 	_expect(loaded.muted, "settings are saved with progress")
+	_expect(loaded.intro_seen, "the how-to card is only shown once")
 	store.free()
 	loaded.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

@@ -10,16 +10,16 @@ The bench is **landscape** (the project setting is sensor landscape, so either l
 
 The renderer is **Compatibility** (OpenGL ES 3.0 / OpenGL 3.3). This is a 2.5D canvas of chunky shapes, so Vulkan’s clustered lighting would not change the picture, and GLES 3 is the steadier path on mid-range and high-end Adreno phones. The floor is Android SDK 26, which is above the Godot library minimum of 24.
 
-Art and the little clicks are drawn and synthesized in the project. There are no third-party asset packs and no real brands.
+Art and the little clicks are drawn and synthesized in the project. There are no third-party asset packs and no real brands. The shared drawing helpers (soft shadows, gradients, screws, glows) live in `scripts/paint.gd`.
 
 ## How to play
 
-1. **Play** opens the bench. Six gadgets are listed, with a mark once each one has powered on.
-2. Follow the line under the name, or press **Hint**. The next screw, wipe, part, sticker, or button pulses.
+1. **Play** opens the bench. Six gadgets are shown with a picture. Fixed ones light up and get a **Fixed** tag.
+2. The card at the bottom of the bench says what to do next, starting with **TAP**, **DRAG**, **RUB** or **PRESS**, and tracks your place in the eight steps. A pulsing ring and a fingertip point at the spot. For drags, a dashed arrow runs from the tray to the glowing socket. **Hint** makes the pointer bigger. A short how-to card appears before your first repair.
 3. The repair is always the same sequence: unscrew, lift the shell, wipe the grime, swap one or two broken parts from the tray, set the badge in its only slot, close the shell, put the screws back, press **Power**.
 4. Parts snap when they are near their own slot. A miss puts the part back in the tray. **Reset parts** does the same for anything you have already seated, until the shell is closed. Nothing is simulated with physics, so a part cannot fall off the desk or behind the bench.
-5. A successful power-on is saved immediately. Leaving early starts that gadget over; finished ones stay checked.
-6. **Shop & Settings** has Mute, a gentle shake toggle, and three buttons marked **Coming soon** (Remove Ads, Device pack, Skin pack). They charge nothing. This version has no ads SDK and no billing SDK.
+5. A successful power-on is saved immediately. **Next gadget** opens the next one that still needs fixing. Leaving early starts that gadget over; finished ones stay fixed.
+6. **Shop & Settings** has Mute, a gentle shake toggle, a button to show the how-to card again, and three buttons marked **Coming soon** (Remove Ads, Device pack, Skin pack). They charge nothing. This version has no ads SDK and no billing SDK.
 
 ## How to build
 
