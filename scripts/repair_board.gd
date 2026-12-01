@@ -129,6 +129,7 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 			for part in parts:
 				if str(part.get("slot", "")) == str(healthy.get("slot", "")):
 					errors.append("%s healthy part shares a socket with a broken one" % id)
+	_check_story(errors, device, id)
 	_check_rack(errors, layout, playfield, min_side, clear_top, id)
 
 	var screw_rects: Array = []
@@ -210,6 +211,52 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 			_check_rect(errors, tray_rect, playfield, min_side, clear_top, "%s sticker tray" % id)
 	_check_separated(errors, tray_rects, "%s tray" % id)
 	return errors
+
+
+## Story text lives in the device JSON. Notes stay short and cozy: 1 to 3 lines,
+## nothing sad or scary, and every gadget has an owner, a problem and a thank-you.
+const STORY_PLACES := ["room", "bus", "studio", "cafe", "porch", "garden"]
+const STORY_TIMES := ["day", "dusk", "night"]
+const STORY_FX := ["sparkles", "rain", "hearts", "notes", "stars", "leaves"]
+const GLOOMY := [
+	"sad", "cry", "cried", "tears", "die", "died", "death", "dead", "funeral", "scary", "scared",
+	"afraid", "fear", "ghost", "monster", "nightmare", "blood", "kill", "hate", "angry", "lonely",
+	"hospital", "sick", "lost", "grief", "miss him", "miss her", "passed away", "hurt",
+]
+
+
+static func _check_story(errors: PackedStringArray, device: Dictionary, id: String) -> void:
+	var owner = device.get("owner", null)
+	if not (owner is Dictionary):
+		errors.append("%s needs an owner with a note" % id)
+		return
+	for key in ["name", "note", "problem", "thanks"]:
+		if str(owner.get(key, "")).strip_edges().is_empty():
+			errors.append("%s owner needs %s text" % [id, key])
+	var note := str(owner.get("note", ""))
+	var lines := note.split("\n", false).size()
+	if lines < 1 or lines > 3:
+		errors.append("%s owner note should be 1 to 3 lines, found %d" % [id, lines])
+	for key in ["note", "problem", "thanks"]:
+		var text := str(owner.get(key, ""))
+		if text.length() > 140 * (3 if key == "note" else 1):
+			errors.append("%s owner %s is too long for the card" % [id, key])
+		var words := " " + text.to_lower().replace(".", " ").replace(",", " ").replace("!", " ").replace("?", " ") + " "
+		for gloomy in GLOOMY:
+			if words.find(" %s " % gloomy) >= 0:
+				errors.append("%s owner %s uses '%s'; keep stories cozy" % [id, key, gloomy])
+	if not Color.html_is_valid(str(owner.get("color", ""))):
+		errors.append("%s owner color is not a hex color" % id)
+	var scene = owner.get("scene", null)
+	if not (scene is Dictionary):
+		errors.append("%s owner needs a thank-you scene" % id)
+		return
+	if not STORY_PLACES.has(str(scene.get("place", ""))):
+		errors.append("%s scene place must be one of %s" % [id, ", ".join(STORY_PLACES)])
+	if not STORY_TIMES.has(str(scene.get("time", ""))):
+		errors.append("%s scene time must be day, dusk or night" % id)
+	if not STORY_FX.has(str(scene.get("fx", ""))):
+		errors.append("%s scene fx must be one of %s" % [id, ", ".join(STORY_FX)])
 
 
 ## The tool rack is touchable at every step, so it must never sit on top of any target.

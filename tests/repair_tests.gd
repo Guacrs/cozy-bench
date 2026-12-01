@@ -57,6 +57,7 @@ func run() -> int:
 	_billing()
 	_progress()
 	_no_brands_or_ads()
+	_stories(devices)
 	if failures == 0:
 		print("ALL TESTS PASSED")
 	else:
@@ -301,6 +302,29 @@ func _no_brands_or_ads() -> void:
 	_expect(shop.find("Coming soon") >= 0, "shop buttons are marked coming soon")
 
 
+func _stories(devices: Array) -> void:
+	_expect(_compiles("res://scripts/story_scene.gd"), "thank-you scene compiles")
+	var code := FileAccess.get_file_as_string("res://scripts/repair_view.gd")
+	for device in devices:
+		var owner: Dictionary = device.get("owner", {})
+		_expect(not owner.is_empty(), "%s arrives with an owner note" % device["id"])
+		# Story text must live in the data files, not the code.
+		for key in ["note", "problem", "thanks"]:
+			var line := str(owner.get(key, "")).split("\n")[0]
+			_expect(line.length() > 8 and code.find(line) < 0, "%s %s text is data, not code" % [device["id"], key])
+	var gloomy: Dictionary = _synthetic(false)
+	gloomy["owner"]["note"] = "It was so sad.\nI cried.\nThen a ghost came.\nThe end."
+	var errors := RepairBoard.validate(gloomy, DataBank.load_layout())
+	_expect(errors.size() >= 3, "the validator rejects long or gloomy owner notes")
+	var silent: Dictionary = _synthetic(false)
+	silent.erase("owner")
+	_expect(not RepairBoard.validate(silent, DataBank.load_layout()).is_empty(), "the validator requires an owner story")
+	var names := {}
+	for device in devices:
+		names[str(device["owner"].get("name", ""))] = true
+	_expect(names.size() == devices.size(), "every gadget has a different owner")
+
+
 func _synthetic(with_sticker: bool) -> Dictionary:
 	var device := {
 		"id": "spark_test_badge" if with_sticker else "spark_test",
@@ -312,6 +336,11 @@ func _synthetic(with_sticker: bool) -> Dictionary:
 		"screws": ["s0"],
 		"grime": ["g0"],
 		"parts": [{"id": "fuse", "name": "Fuse", "slot": "slot_a"}],
+	}
+	device["owner"] = {
+		"name": "Test Pal", "color": "7d9a78", "note": "A friendly test note.",
+		"problem": "It will not turn on.", "thanks": "Thanks!",
+		"scene": {"place": "room", "time": "day", "fx": "sparkles"},
 	}
 	if with_sticker:
 		device["sticker"] = {"id": "spark_dot", "name": "Spark Dot", "slot": "slot_sticker"}
