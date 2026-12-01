@@ -24,8 +24,8 @@ var workshop: Control
 var repair: Control
 var repair_flat: Control
 var repair_3d: Control
-var cards_row: HBoxContainer
-var day_tabs: HBoxContainer
+var cards_row: VBoxContainer
+var day_tabs: HFlowContainer
 var shop_status: Label
 var select_title: Label
 var select_progress: Label
@@ -127,7 +127,7 @@ func _build_menu() -> void:
 	shop_button.pressed.connect(_show_shop)
 	row.add_child(shop_button)
 	var pill := _coin_pill()
-	pill.position = Vector2(1100, 24)
+	pill.position = Vector2(560, 24)
 	menu.add_child(pill)
 
 
@@ -159,18 +159,25 @@ func _build_select() -> void:
 	select_title = _label("Day 1", 32, CREAM, true)
 	titles.add_child(select_title)
 	select_progress = _label("", 18, Color("ffd9a0"))
+	select_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(select_progress)
 	header.add_child(_coin_pill())
-	day_tabs = HBoxContainer.new()
-	day_tabs.add_theme_constant_override("separation", 10)
+	day_tabs = HFlowContainer.new()
+	day_tabs.add_theme_constant_override("h_separation", 10)
+	day_tabs.add_theme_constant_override("v_separation", 10)
 	column.add_child(day_tabs)
-	cards_row = HBoxContainer.new()
-	cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards_row.size_flags_vertical = SIZE_EXPAND_FILL
-	cards_row.add_theme_constant_override("separation", 20)
-	column.add_child(cards_row)
+	# Portrait: today's gadgets stack as wide cards in a scrolling list.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	cards_row = VBoxContainer.new()
+	cards_row.size_flags_horizontal = SIZE_EXPAND_FILL
+	cards_row.add_theme_constant_override("separation", 16)
+	scroll.add_child(cards_row)
 	select_status = _label("", 19, Color("ffd9a0"))
 	select_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	select_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(select_status)
 
 
@@ -180,7 +187,7 @@ func _fill_days() -> void:
 	var open := Workshop.open_days(Catalog.devices, Progress.completed)
 	for day in Workshop.days(Catalog.devices):
 		var tab := Button.new()
-		tab.custom_minimum_size = Vector2(150, 72)
+		tab.custom_minimum_size = Vector2(205, 72)
 		var is_open := open.has(day)
 		var done := Workshop.day_done(Catalog.devices, day, Progress.completed)
 		tab.text = "Day %d%s" % [day, "  · done" if done else ("" if is_open else "  · locked")]
@@ -235,7 +242,8 @@ func _pick_day() -> int:
 
 func _device_card(device: Dictionary) -> Control:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(380, 430)
+	button.custom_minimum_size = Vector2(0, 250)
+	button.size_flags_horizontal = SIZE_EXPAND_FILL
 	var device_id := str(device.get("id", ""))
 	var repaired: bool = Progress.is_complete(device_id)
 	var missing := Workshop.missing_tools(device, Progress.owned)
@@ -246,22 +254,27 @@ func _device_card(device: Dictionary) -> Control:
 			return
 		_open_device(device)
 	)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	row.offset_left = 14
+	row.offset_top = 14
+	row.offset_right = -14
+	row.offset_bottom = -14
+	row.add_theme_constant_override("separation", 16)
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	button.add_child(row)
 	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	box.offset_left = 14
-	box.offset_top = 14
-	box.offset_right = -14
-	box.offset_bottom = -12
 	box.add_theme_constant_override("separation", 4)
+	box.size_flags_horizontal = SIZE_EXPAND_FILL
 	box.mouse_filter = MOUSE_FILTER_IGNORE
-	button.add_child(box)
 	var thumb := DeviceThumb.new()
 	thumb.device = device
 	thumb.repaired = repaired
 	thumb.stars = Progress.stars_for(device_id)
 	thumb.look = Progress.look_for(device_id)
-	thumb.custom_minimum_size = Vector2(0, 190)
-	box.add_child(thumb)
+	thumb.custom_minimum_size = Vector2(250, 0)
+	row.add_child(thumb)
+	row.add_child(box)
 	var name_row := HBoxContainer.new()
 	name_row.mouse_filter = MOUSE_FILTER_IGNORE
 	box.add_child(name_row)
@@ -274,12 +287,12 @@ func _device_card(device: Dictionary) -> Control:
 	box.add_child(from)
 	var problem := _label("\"%s\"" % str(owner.get("problem", device.get("flavor", ""))), 16, Color(INK, 0.85))
 	problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	problem.custom_minimum_size = Vector2(340, 0)
+	problem.custom_minimum_size = Vector2(320, 0)
 	box.add_child(problem)
 	if not missing.is_empty() and not repaired:
 		var need := _label("Needs the %s from the Workshop" % Workshop.tool_name(Catalog.shop, str(missing[0])), 16, Color("a0452f"), true)
 		need.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		need.custom_minimum_size = Vector2(340, 0)
+		need.custom_minimum_size = Vector2(320, 0)
 		box.add_child(need)
 		thumb.modulate = Color(1, 1, 1, 0.6)
 	return button
@@ -311,14 +324,18 @@ func _build_workshop() -> void:
 	titles.add_theme_constant_override("separation", 0)
 	header.add_child(titles)
 	titles.add_child(_label("Workshop", 32, CREAM, true))
-	titles.add_child(_label("Spend repair coins on new tools and little treats for your bench.", 18, Color("ffd9a0")))
+	titles.add_child(_label("Spend coins on tools and bench treats.", 18, Color("ffd9a0")))
 	header.add_child(_coin_pill())
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 24)
-	body.size_flags_vertical = SIZE_EXPAND_FILL
-	column.add_child(body)
+	# Portrait: tools on top, bench treats below, all in one scrolling column.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 20)
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.add_child(body)
 	tools_box = VBoxContainer.new()
-	tools_box.custom_minimum_size = Vector2(380, 0)
 	tools_box.add_theme_constant_override("separation", 12)
 	body.add_child(tools_box)
 	var right := VBoxContainer.new()
@@ -326,12 +343,13 @@ func _build_workshop() -> void:
 	body.add_child(right)
 	right.add_child(_label("Bench treats", 22, CREAM, true))
 	decor_grid = GridContainer.new()
-	decor_grid.columns = 5
+	decor_grid.columns = 4
 	decor_grid.add_theme_constant_override("h_separation", 12)
 	decor_grid.add_theme_constant_override("v_separation", 12)
 	right.add_child(decor_grid)
 	workshop_status = _label("", 19, Color("ffd9a0"))
 	workshop_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	workshop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(workshop_status)
 
 
@@ -342,7 +360,7 @@ func _fill_workshop() -> void:
 		child.queue_free()
 	tools_box.add_child(_label("Tools", 22, CREAM, true))
 	for entry in Catalog.shop.get("tools", []):
-		tools_box.add_child(_shop_card(entry, Vector2(380, 150), true))
+		tools_box.add_child(_shop_card(entry, Vector2(0, 140), true))
 	for entry in Catalog.shop.get("decor", []):
 		decor_grid.add_child(_shop_card(entry, Vector2(152, 196), false))
 	_refresh_coins()
@@ -388,7 +406,7 @@ func _shop_card(entry: Dictionary, card_size: Vector2, is_tool: bool) -> Control
 	if is_tool:
 		var blurb := _label(str(entry.get("blurb", "")), 15, Color(INK, 0.8))
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		blurb.custom_minimum_size = Vector2(220, 0)
+		blurb.custom_minimum_size = Vector2(380, 0)
 		text.add_child(blurb)
 	var state := "%d coins" % int(entry.get("price", 0))
 	var state_color := RUST

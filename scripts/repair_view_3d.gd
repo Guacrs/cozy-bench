@@ -70,6 +70,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if not visible or session == null:
 		return
+	# Once it's back together, it settles front-up for the power-on.
+	if (session.current_step() == "power_on" or session.powered) and gesture != "spin":
+		orient = orient.slerp(Bench3D.rest(), 1.0 - exp(-delta * 5.0)).orthonormalized()
 	model.basis = orient
 	model.sync(session, twist, seated, dirt, readings, sticker_loose, delta, TWIST_NEEDED)
 
