@@ -665,6 +665,10 @@ func _press_trace(point: Vector2) -> void:
 				return
 			_pick_tool(name)
 			return
+	# Touching the board picks the iron up from its stand; nothing to fetch first.
+	if session.tool != "iron":
+		session.pick_tool("iron")
+		audio.play("tick")
 	var note := trace_stage.pointer_down(session, point)
 	if note != "":
 		_toast(note)
@@ -1350,7 +1354,7 @@ func _draw_job() -> void:
 		if gesture == "wipe":
 			_draw_tool(Rect2(pointer + Vector2(-36, -78), Vector2(120, 64)), session.tool, true)
 	elif session.current_step() == "solder" and session.has_traces():
-		trace_stage.draw(self, session, anim_t)
+		trace_stage.draw(self, session, anim_t, gesture == "trace")
 		if gesture == "trace":
 			_draw_tool(Rect2(pointer + Vector2(-20, -70), Vector2(110, 56)), "iron", true)
 
@@ -1388,7 +1392,7 @@ func _draw_lock(c: Vector2) -> void:
 ## Draws a tool lying across the given box, pointing right.
 func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 	var cy := r.get_center().y
-	if lifted:
+	if lifted and not (name in ["sponge", "spray"]):
 		Paint.soft_shadow(self, r.grow(-14), 10, Vector2(4, 6), 6, 0.25)
 	match name:
 		"phillips", "torx":
@@ -1433,15 +1437,30 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			draw_circle(cup_c, 11, Color("e07a5f"))
 			draw_circle(cup_c + Vector2(-4, -4), 4, Color(1, 1, 1, 0.35))
 		"sponge":
-			var pad := Rect2(r.position.x + 8, cy - 16, r.size.x * 0.55, 32)
-			Paint.round_rect(self, pad, 12, Color("f2cc8f"), Color("d9b06a"))
-			for i in 3:
-				draw_line(Vector2(pad.position.x + 10 + i * 14, pad.position.y + 6), Vector2(pad.position.x + 10 + i * 14, pad.end.y - 6), Color("c9a24e"), 2.0)
+			# A two-layer kitchen sponge: soft yellow foam on a green scrub pad.
+			var h := minf(r.size.y * 0.62, 46.0)
+			var pad := Rect2(r.get_center() - Vector2(h * 0.95, h * 0.5), Vector2(h * 1.9, h))
+			Paint.round_rect(self, Rect2(pad.position + Vector2(0, h * 0.62), Vector2(pad.size.x, h * 0.38)), 7, Color("7fb069"), Color("5e8f50"))
+			Paint.round_rect(self, Rect2(pad.position, Vector2(pad.size.x, h * 0.66)), 9, Color("f6d77c"), Color("e2bd5a"))
+			for i in 6:
+				var dot := pad.position + Vector2(pad.size.x * (0.15 + 0.14 * i), h * (0.2 + 0.18 * (i % 2)))
+				draw_circle(dot, 2.5, Color("d9b04a"))
+			Paint.round_outline(self, pad, 9, Color("8c6a2a"), 2.0)
 		"spray":
-			var bottle := Rect2(r.position.x + 10, cy - 16, 28, 32)
-			Paint.round_rect(self, bottle, 8, Color("6f8f9a"), Color("4e6a74"))
-			draw_line(Vector2(bottle.end.x, cy - 4), Vector2(r.end.x - 16, cy - 10), Color("d7e8f5"), 4.0, true)
-			draw_circle(Vector2(r.end.x - 14, cy - 12), 5, Color(1, 1, 1, 0.7))
+			# An upright spray bottle: rounded body, label, neck, trigger head and nozzle.
+			var h := minf(r.size.y * 0.92, 72.0)
+			var c := r.get_center()
+			var body := Rect2(c + Vector2(-h * 0.2, -h * 0.12), Vector2(h * 0.4, h * 0.6))
+			Paint.round_rect(self, body, h * 0.1, Color("8fc3d9"), Color("5f97b0"))
+			Paint.round_rect(self, Rect2(body.position + Vector2(h * 0.05, h * 0.14), Vector2(h * 0.3, h * 0.22)), 4, Color("f6ebd7"), Color("e7d3b0"))
+			draw_rect(Rect2(c + Vector2(-h * 0.07, -h * 0.24), Vector2(h * 0.14, h * 0.13)), Color("e8ecef"))
+			var head := Rect2(c + Vector2(-h * 0.14, -h * 0.4), Vector2(h * 0.42, h * 0.17))
+			Paint.round_rect(self, head, 5, Color("e07a5f"), Color("b85a42"))
+			draw_rect(Rect2(Vector2(head.end.x - 2, head.position.y + h * 0.04), Vector2(h * 0.08, h * 0.07)), Color("b85a42"))
+			draw_polyline(PackedVector2Array([c + Vector2(-h * 0.06, -h * 0.23), c + Vector2(-h * 0.2, -h * 0.12), c + Vector2(-h * 0.16, -h * 0.02)]), Color("b85a42"), 4.0, true)
+			if lifted:
+				for k in 4:
+					draw_circle(Vector2(head.end.x + h * (0.14 + 0.08 * k), head.get_center().y + (k - 1.5) * 5.0), 2.5, Color(0.85, 0.95, 1.0, 0.8 - 0.15 * k))
 		"probe":
 			var meter := Rect2(r.position.x + 4, cy - 18, 30, 36)
 			Paint.round_rect(self, meter, 6, Color("f2cc8f"), Color("d9b06a"))
@@ -1461,7 +1480,11 @@ func _draw_organizer() -> void:
 			continue
 		if str(part.get("role", "")) == "screw":
 			screws.append(part)
-	if not screws.is_empty():
+	# The dish goes away once every screw is home again.
+	var all_home := true
+	for part in screws:
+		all_home = all_home and MatParts.is_home(session, part)
+	if not screws.is_empty() and not all_home:
 		var dish := MatParts.rect_of(screws[0])
 		for part in screws:
 			dish = dish.merge(MatParts.rect_of(part))
@@ -1489,9 +1512,16 @@ func _draw_organizer() -> void:
 			continue
 		var rect := MatParts.rect_of(part)
 		if MatParts.parked(session, part):
-			MatParts.draw_part(self, rect.grow(-6), part, 1.0)
+			MatParts.draw_part(self, MatParts.fit(rect.grow(-6), part), part, 1.0, _piece_dirt(piece_id))
 		elif not MatParts.is_out(session, part):
-			MatParts.draw_part(self, rect.grow(-8), part, 0.35)
+			MatParts.draw_part(self, MatParts.fit(rect.grow(-8), part), part, 0.35)
+
+
+## 1 while a piece still needs cleaning, 0 once it's spotless or never dirty.
+func _piece_dirt(piece_id: String) -> float:
+	if session.clean_part(piece_id).is_empty():
+		return 0.0
+	return 0.0 if bool(session.grime_done.get(piece_id, false)) else 1.0
 
 
 func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
@@ -1807,7 +1837,7 @@ func _draw_socket(slot: Rect2) -> void:
 		draw_rect(Rect2(x - 3, slot.end.y - 10, 6, 6), Color("c9a25b"))
 
 
-func _draw_chip(r: Rect2, label: String, state: String) -> void:
+func _draw_chip(r: Rect2, label: String, state: String, label_size: int = 16) -> void:
 	var base := Color("f2cc8f")
 	if state == "broken":
 		base = Color("6f5048")
@@ -1838,7 +1868,7 @@ func _draw_chip(r: Rect2, label: String, state: String) -> void:
 		draw_line(r.position + Vector2(14, 8), Vector2(r.end.x - 30, r.position.y + 8), Color(1, 1, 1, 0.45), 3.0)
 	if state == "waiting":
 		text_color = Color(INK, 0.55)
-	Paint.text_center(self, Rect2(r.position + Vector2(4, r.size.y * 0.5 - 2), Vector2(r.size.x - 8, r.size.y * 0.5)), label, 16, text_color, true)
+	Paint.text_center(self, Rect2(r.position + Vector2(2, r.size.y * 0.5 - 2), Vector2(r.size.x - 4, r.size.y * 0.5)), label, label_size, text_color, true)
 	var icon_c := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.32)
 	draw_rect(Rect2(icon_c - Vector2(16, 9), Vector2(32, 18)), base.darkened(0.3 if state != "broken" else 0.1))
 
@@ -1930,7 +1960,8 @@ func _draw_tray_tokens() -> void:
 				var ready: bool = session.broken_out.get(part_id, false)
 				# The tray only says which part is spare once the fault is found.
 				var label := part_name if (ready or not readings.is_empty() or session.current_step() == "done") else "Spare part"
-				_draw_chip(home.grow(-18), label, "new" if ready else "waiting")
+				# Big enough to read: the whole name fits on the chip.
+				_draw_chip(home.grow(-8), label, "new" if ready else "waiting", 13)
 		if session.broken_out.get(part_id, false) and not flyers.has("broken_%s" % part_id):
 			var chip := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
 			Paint.round_rect(self, chip, 6, Color("6f5048"), Color("5a3d36"))
@@ -2000,7 +2031,7 @@ func _draw_flyers() -> void:
 			var flying: Dictionary = MatParts.by_id(device, str(id).trim_prefix("piece_"))
 			var spot := MatParts.rect_of(flying)
 			var size := spot.size if spot.size.x > 8.0 else Vector2(120, 80)
-			MatParts.draw_part(self, Rect2(p - size * 0.5, size), flying, 1.0)
+			MatParts.draw_part(self, Rect2(p - size * 0.5, size), flying, 1.0, _piece_dirt(str(id).trim_prefix("piece_")))
 		else:
 			_draw_chip(Rect2(p - Vector2(60, 36), Vector2(120, 72)), "", "broken")
 
