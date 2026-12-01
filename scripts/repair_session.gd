@@ -2,19 +2,30 @@ extends RefCounted
 
 ## Data-driven repair. Every device walks the same step list.
 ## Parts are never dropped off the bench: a bad placement leaves them in the tray.
+##
+## Tools matter: each screw needs the driver that fits its head, the lid needs
+## the pry tool, and the tester probe finds which parts are dead. Nothing ever
+## fails for good; a wrong move is just refused and counted as a slip.
+
+const TOOLS := ["hand", "phillips", "torx", "pry", "probe"]
+const SOCKETS := ["slot_a", "slot_b"]
 
 var device: Dictionary
 var steps: Array
+var tool := "hand"
 var screws_out := {}
 var screws_in := {}
 var shell_open := false
 var shell_closed := false
 var grime_done := {}
+var tested := {}
 var broken_out := {}
 var installed := {}
 var sticker_on := false
 var powered := false
 var held := ""
+var hints_used := 0
+var slips := 0
 
 
 func _init(p_device: Dictionary, p_steps: Array) -> void:
@@ -29,6 +40,8 @@ func _init(p_device: Dictionary, p_steps: Array) -> void:
 		var part_id := str(part.get("id", ""))
 		broken_out[part_id] = false
 		installed[part_id] = false
+	for slot in sockets():
+		tested[slot] = false
 
 
 func current_step() -> String:
@@ -41,6 +54,59 @@ func current_step() -> String:
 func is_complete() -> bool:
 	return powered and current_step() == "done"
 
+
+# ---------------------------------------------------------------- tools and scoring
+
+func pick_tool(name: String) -> bool:
+	if not TOOLS.has(name):
+		return false
+	tool = name
+	return true
+
+
+func screw_head(id: String) -> String:
+	var heads: Dictionary = device.get("screw_heads", {})
+	return str(heads.get(id, device.get("screw_head", "phillips")))
+
+
+## The tool the current step wants, so hints can point at the rack.
+func tool_for_step() -> String:
+	match current_step():
+		"unscrew":
+			for id in device.get("screws", []):
+				if not screws_out[str(id)]:
+					return screw_head(str(id))
+		"rescrew":
+			for id in device.get("screws", []):
+				if not screws_in[str(id)]:
+					return screw_head(str(id))
+		"open_shell":
+			return "pry"
+		"diagnose":
+			return "probe"
+	return "hand"
+
+
+func note_slip() -> void:
+	slips += 1
+
+
+func note_hint() -> void:
+	hints_used += 1
+
+
+## Three stars for a clean repair; one comes off for using Hint,
+## one for three or more slips. Never fewer than one.
+func stars() -> int:
+	var score := 3
+	if hints_used > 0:
+		score -= 1
+	if slips >= 3:
+		score -= 1
+	return maxi(score, 1)
+
+
+# ---------------------------------------------------------------- parts and sockets
 
 func has_sticker() -> bool:
 	var sticker = device.get("sticker", null)
@@ -60,17 +126,45 @@ func sticker_slot() -> String:
 	return str(device["sticker"].get("slot", ""))
 
 
+## Sockets that hold something: every broken part, plus the healthy decoy.
+func sockets() -> Array:
+	var out: Array = []
+	for slot in SOCKETS:
+		if not part_in(slot).is_empty():
+			out.append(slot)
+	return out
+
+
+## The part sitting in a socket: {id, name, slot, faulty}.
+func part_in(slot: String) -> Dictionary:
+	for part in device.get("parts", []):
+		if str(part.get("slot", "")) == slot:
+			return {"id": str(part.get("id", "")), "name": str(part.get("name", "")), "slot": slot, "faulty": true}
+	var healthy = device.get("healthy", null)
+	if healthy is Dictionary and str(healthy.get("slot", "")) == slot:
+		return {"id": str(healthy.get("id", "")), "name": str(healthy.get("name", "")), "slot": slot, "faulty": false}
+	return {}
+
+
+func is_faulty(slot: String) -> bool:
+	return bool(part_in(slot).get("faulty", false))
+
+
+# ---------------------------------------------------------------- actions
+
 func unscrew(id: String) -> bool:
 	if current_step() != "unscrew":
 		return false
 	if not screws_out.has(id) or screws_out[id]:
+		return false
+	if tool != screw_head(id):
 		return false
 	screws_out[id] = true
 	return true
 
 
 func open_shell() -> bool:
-	if current_step() != "open_shell":
+	if current_step() != "open_shell" or tool != "pry":
 		return false
 	shell_open = true
 	return true
@@ -83,6 +177,14 @@ func clean(id: String) -> bool:
 		return false
 	grime_done[id] = true
 	return true
+
+
+## Touch a socket with the tester probe. Returns the reading: "dead", "ok", or "" if refused.
+func probe(slot: String) -> String:
+	if current_step() != "diagnose" or tool != "probe" or not tested.has(slot):
+		return ""
+	tested[slot] = true
+	return "dead" if is_faulty(slot) else "ok"
 
 
 func remove_broken(id: String) -> bool:
@@ -152,6 +254,8 @@ func rescrew(id: String) -> bool:
 		return false
 	if not screws_in.has(id) or screws_in[id] or not screws_out.get(id, false):
 		return false
+	if tool != screw_head(id):
+		return false
 	screws_in[id] = true
 	return true
 
@@ -181,49 +285,69 @@ func reset_parts() -> String:
 
 func hint() -> Dictionary:
 	var step := current_step()
+	var need := tool_for_step()
 	match step:
 		"unscrew":
 			for id in device.get("screws", []):
 				var screw_id := str(id)
 				if not screws_out[screw_id]:
-					return {"target": "screw_%s" % screw_id, "text": "Unscrew the highlighted screw."}
+					return {"target": "screw_%s" % screw_id, "tool": need, "text": "Twist out the highlighted screw with the %s driver." % _tool_name(need)}
 		"open_shell":
-			return {"target": "shell", "text": "Lift the shell."}
+			return {"target": "shell", "tool": need, "text": "Pry the lid up with the pry tool."}
 		"clean":
 			for id in device.get("grime", []):
 				var grime_id := str(id)
 				if not grime_done[grime_id]:
-					return {"target": "grime_%s" % grime_id, "text": "Wipe the highlighted grime."}
+					return {"target": "grime_%s" % grime_id, "tool": need, "text": "Scrub the highlighted dust."}
+		"diagnose":
+			for slot in sockets():
+				if not tested[slot]:
+					return {"target": "probe_%s" % slot, "tool": need, "text": "Touch the tester probe to this part."}
 		"swap_parts":
 			for part in device.get("parts", []):
 				var part_id := str(part.get("id", ""))
 				if not broken_out[part_id]:
 					return {
 						"target": "broken_%s" % part_id,
-						"text": "Lift out the broken %s." % str(part.get("name", "part")),
+						"tool": need,
+						"text": "Pull out the dead %s." % str(part.get("name", "part")),
 					}
 			for part in device.get("parts", []):
 				var part_id := str(part.get("id", ""))
 				if not installed[part_id]:
 					return {
 						"target": "good_%s" % part_id,
+						"tool": need,
 						"text": "Snap in a new %s." % str(part.get("name", "part")),
 					}
 		"place_sticker":
 			var sticker_name := str(device["sticker"].get("name", "badge"))
-			return {"target": "sticker", "text": "Set the %s in its own slot." % sticker_name}
+			return {"target": "sticker", "tool": need, "text": "Set the %s in its own slot." % sticker_name}
 		"close_shell":
-			return {"target": "shell", "text": "Close the shell."}
+			return {"target": "shell", "tool": need, "text": "Close the shell."}
 		"rescrew":
 			for id in device.get("screws", []):
 				var screw_id := str(id)
 				if not screws_in[screw_id]:
-					return {"target": "screw_%s" % screw_id, "text": "Put this screw back."}
+					return {"target": "screw_%s" % screw_id, "tool": need, "text": "Put this screw back with the %s driver." % _tool_name(need)}
 		"power_on":
-			return {"target": "power", "text": "Press power."}
+			return {"target": "power", "tool": need, "text": "Press power."}
 		_:
-			return {"target": "", "text": "It works."}
-	return {"target": "", "text": ""}
+			return {"target": "", "tool": "hand", "text": "It works."}
+	return {"target": "", "tool": "hand", "text": ""}
+
+
+static func _tool_name(name: String) -> String:
+	match name:
+		"phillips":
+			return "Phillips (+)"
+		"torx":
+			return "Torx (star)"
+		"pry":
+			return "pry"
+		"probe":
+			return "tester"
+	return "bare hand"
 
 
 func _done(step: String) -> bool:
@@ -234,6 +358,8 @@ func _done(step: String) -> bool:
 			return shell_open
 		"clean":
 			return _all_true(grime_done)
+		"diagnose":
+			return _all_true(tested)
 		"swap_parts":
 			for part in device.get("parts", []):
 				var part_id := str(part.get("id", ""))

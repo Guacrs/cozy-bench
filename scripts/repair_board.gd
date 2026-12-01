@@ -7,6 +7,8 @@ const Reach = preload("res://scripts/reach.gd")
 const PART_SLOTS := ["slot_a", "slot_b"]
 const STICKER_SLOT := "slot_sticker"
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
+const HEADS := ["phillips", "torx"]
+const RACK := ["phillips", "torx", "pry", "probe"]
 
 
 static func targets_for(device: Dictionary, layout: Dictionary, session) -> Array:
@@ -24,6 +26,10 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 			var grime_id := str(id)
 			if not session.grime_done.get(grime_id, false):
 				out.append(_target("grime_%s" % grime_id, layout["grime"][grime_id]))
+	elif step == "diagnose":
+		for slot in session.sockets():
+			if not session.tested.get(slot, false):
+				out.append(_target("probe_%s" % slot, layout["slots"][slot]))
 	elif step == "swap_parts":
 		var index := 0
 		for part in device.get("parts", []):
@@ -58,6 +64,8 @@ static func apply(session, target_id: String) -> bool:
 		return session.close_shell()
 	if target_id.begins_with("grime_"):
 		return session.clean(target_id.trim_prefix("grime_"))
+	if target_id.begins_with("probe_"):
+		return not str(session.probe(target_id.trim_prefix("probe_"))).is_empty()
 	if target_id.begins_with("broken_"):
 		return session.remove_broken(target_id.trim_prefix("broken_"))
 	if target_id.begins_with("good_"):
@@ -68,6 +76,14 @@ static func apply(session, target_id: String) -> bool:
 	if target_id == "power":
 		return session.power_on()
 	return false
+
+
+## Picks the tool the hint asks for, then acts on the hinted target.
+## The headless tests and the hint playback both use this.
+static func apply_hint(session) -> bool:
+	var hint: Dictionary = session.hint()
+	session.pick_tool(str(hint.get("tool", "hand")))
+	return apply(session, str(hint.get("target", "")))
 
 
 static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArray:
@@ -94,6 +110,26 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 		errors.append("%s clean step has no grime" % id)
 	if parts.is_empty() or parts.size() > 2:
 		errors.append("%s swap step needs 1 or 2 parts" % id)
+
+	if not HEADS.has(str(device.get("screw_head", "phillips"))):
+		errors.append("%s screw_head must be phillips or torx" % id)
+	var heads: Dictionary = device.get("screw_heads", {})
+	for key in heads.keys():
+		if not screws.has(key):
+			errors.append("%s screw_heads names %s, which is not one of its screws" % [id, key])
+		if not HEADS.has(str(heads[key])):
+			errors.append("%s screw %s head must be phillips or torx" % [id, key])
+	var healthy = device.get("healthy", null)
+	if healthy != null:
+		if not (healthy is Dictionary) or str(healthy.get("id", "")).is_empty() or str(healthy.get("name", "")).is_empty():
+			errors.append("%s healthy part needs an id and a name" % id)
+		elif not PART_SLOTS.has(str(healthy.get("slot", ""))):
+			errors.append("%s healthy part must sit in slot_a or slot_b" % id)
+		else:
+			for part in parts:
+				if str(part.get("slot", "")) == str(healthy.get("slot", "")):
+					errors.append("%s healthy part shares a socket with a broken one" % id)
+	_check_rack(errors, layout, playfield, min_side, clear_top, id)
 
 	var screw_rects: Array = []
 	for screw_id in screws:
@@ -174,6 +210,30 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 			_check_rect(errors, tray_rect, playfield, min_side, clear_top, "%s sticker tray" % id)
 	_check_separated(errors, tray_rects, "%s tray" % id)
 	return errors
+
+
+## The tool rack is touchable at every step, so it must never sit on top of any target.
+static func _check_rack(errors: PackedStringArray, layout: Dictionary, playfield: Rect2, min_side: float, clear_top: float, id: String) -> void:
+	if not layout.has("tools"):
+		errors.append("layout has no tool rack")
+		return
+	var others: Array = [Reach.rect(layout["shell"]), Reach.rect(layout["power"])]
+	for group in ["screws", "screw_dish", "grime", "slots", "tray"]:
+		for key in layout[group].keys():
+			others.append(Reach.rect(layout[group][key]))
+	var rack_rects: Array = []
+	for name in RACK:
+		if not layout["tools"].has(name):
+			errors.append("tool rack is missing %s" % name)
+			continue
+		var r := Reach.rect(layout["tools"][name])
+		rack_rects.append(r)
+		_check_rect(errors, r, playfield, min_side, clear_top, "%s tool %s" % [id, name])
+		for other in others:
+			if Reach.overlap_area(r, other) > 1.0:
+				errors.append("%s tool %s covers a repair target" % [id, name])
+				break
+	_check_separated(errors, rack_rects, "%s tool rack" % id)
 
 
 static func _target(id: String, raw: Dictionary) -> Dictionary:
