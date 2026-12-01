@@ -23,8 +23,8 @@
   ],
   "clean_parts": [
     {
-      "id": "body",
-      "name": "Body",
+      "id": "shell",
+      "name": "Mic Shell",
       "tool": "sponge",
       "shape": "shell",
       "clean": "5e8f56"
@@ -34,34 +34,20 @@
       "name": "Grille",
       "tool": "sponge",
       "shape": "panel",
-      "clean": "e8d3ad"
+      "clean": "5e8f56"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "ring",
-      "name": "Ring",
+      "id": "board",
+      "name": "Board",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "e8d3ad"
+      "shape": "board",
+      "clean": "2f5d50"
     },
     {
-      "id": "lens",
-      "name": "Lamp Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "base",
-      "name": "Base",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "e8d3ad"
     }
   ],
@@ -161,5 +147,98 @@
       "time": "dusk",
       "fx": "notes"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell",
+      "name": "Mic Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "5e8f56",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "grille",
+      "name": "Grille",
+      "shape": "panel",
+      "role": "panel",
+      "color": "5e8f56",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "e8d3ad",
+      "slot": {
+        "x": 400,
+        "y": 468,
+        "w": 180,
+        "h": 160
+      }
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "shape": "board",
+      "role": "shield",
+      "color": "2f5d50",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 360,
+        "h": 190
+      }
+    }
+  ]
 }

@@ -21,45 +21,38 @@
   ],
   "clean_parts": [
     {
-      "id": "shell",
-      "name": "Ear Shell",
+      "id": "shell_l",
+      "name": "Left Cup",
       "tool": "sponge",
       "shape": "shell",
       "clean": "7d9a78"
     },
     {
-      "id": "cup",
-      "name": "Cup Plate",
+      "id": "shell_r",
+      "name": "Right Cup",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "e7d3b0"
-    },
-    {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "band",
-      "name": "Band Plate",
-      "tool": "sponge",
-      "shape": "panel",
-      "clean": "e7d3b0"
-    },
-    {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
+      "shape": "shell",
+      "clean": "7d9a78"
     },
     {
       "id": "pad",
-      "name": "Pad",
+      "name": "Cushion",
       "tool": "sponge",
       "shape": "panel",
+      "clean": "7d9a78"
+    },
+    {
+      "id": "earcup_cell",
+      "name": "Earcup Battery",
+      "tool": "sponge",
+      "shape": "battery",
+      "clean": "7fb0c9"
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "tool": "sponge",
+      "shape": "button",
       "clean": "e7d3b0"
     }
   ],
@@ -96,5 +89,98 @@
       "time": "night",
       "fx": "rain"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s4",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell_l",
+      "name": "Left Cup",
+      "shape": "shell",
+      "role": "panel",
+      "color": "7d9a78",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "shell_r",
+      "name": "Right Cup",
+      "shape": "shell",
+      "role": "panel",
+      "color": "7d9a78",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "pad",
+      "name": "Cushion",
+      "shape": "panel",
+      "role": "panel",
+      "color": "7d9a78",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 216,
+        "h": 190
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "e7d3b0",
+      "slot": {
+        "x": 474,
+        "y": 448,
+        "w": 226,
+        "h": 190
+      }
+    },
+    {
+      "id": "earcup_cell",
+      "name": "Earcup Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 246,
+        "y": 448,
+        "w": 216,
+        "h": 190
+      }
+    }
+  ]
 }

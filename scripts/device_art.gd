@@ -7,7 +7,9 @@ const Paint = preload("res://scripts/paint.gd")
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
 const BOARD := Color("2f5d50")
 const RADIUS := 44.0
-## Screw positions relative to the housing's top-left corner; they match data/layout.json.
+## Screw bosses in the 500x380 art space. The bench scales that art onto device_body,
+## and layout.json hit areas sit on the scaled bosses.
+const ART_SIZE := Vector2(500, 380)
 const SCREW_SPOTS := {
 	"s0": Vector2(22, 22), "s1": Vector2(478, 22), "s2": Vector2(22, 342), "s3": Vector2(478, 342),
 	"s4": Vector2(250, 22), "s5": Vector2(250, 342), "s6": Vector2(22, 182), "s7": Vector2(478, 182),
@@ -15,6 +17,16 @@ const SCREW_SPOTS := {
 
 
 static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool, t: float = 0.0) -> void:
+	var scale := Vector2(body.size.x / ART_SIZE.x, body.size.y / ART_SIZE.y)
+	if scale.distance_to(Vector2.ONE) > 0.02:
+		ci.draw_set_transform(body.position, 0.0, scale)
+		_draw_native(ci, device, Rect2(Vector2.ZERO, ART_SIZE), opened, powered, t)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		_draw_native(ci, device, body, opened, powered, t)
+
+
+static func _draw_native(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool, t: float = 0.0) -> void:
 	var palette: Dictionary = device.get("palette", {})
 	var body_color := _color(palette, "body", "c4894f")
 	var accent := _color(palette, "accent", "f2cc8f")

@@ -6,7 +6,7 @@ Godot **4.7.2**, GDScript, package `com.guacrs.cozybench`.
 
 ## Why it looks and plays this way
 
-The bench is **portrait** (720×1280, letterboxed on taller phones). A blue cutting mat fills the middle of the screen with the gadget on top. Removed and waiting parts sit on faint outlined spots on the mat below it, with a screw dish and a little bin for old parts. The tools are in a row along the bottom, and a sticky note in the top right counts progress ("Take apart 3/7"). Hit areas are large and never stack on top of each other.
+The bench is **portrait** (720×1280, letterboxed on taller phones). A blue cutting mat fills the middle of the screen with the gadget upper-middle. Every piece that comes off — screws into a round dish, shells, panels, the lens, the battery, the board — flies to its own spot around the gadget and stays there. Before it comes off, that spot is a faint ghost of the piece. The tools are in a row along the bottom, and a sticky note in the top right counts progress ("Take apart 3/12"). Hit areas are large and never stack on top of each other.
 
 The renderer is **Compatibility** (OpenGL ES 3.0 / OpenGL 3.3). This is a 2.5D canvas of chunky shapes, so Vulkan’s clustered lighting would not change the picture, and GLES 3 is the steadier path on mid-range and high-end Adreno phones. The floor is Android SDK 26, which is above the Godot library minimum of 24.
 

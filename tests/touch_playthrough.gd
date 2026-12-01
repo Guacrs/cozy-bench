@@ -150,7 +150,7 @@ func _gentle_notes(main: Node, devices: Array) -> void:
 	while s.current_step() != "battery_in" and guard < 200:
 		guard += 1
 		RepairBoard.apply_hint(s)
-	_tap(_r("shell").get_center() + Vector2(120, -60))
+	_tap(_r("shell").get_center())
 	_expect(s.slips == 0 and not v.toast_text.is_empty(), "tapping the lid before the battery is back gives a gentle note (%s)" % v.toast_text)
 	_expect(not s.shell_closed, "the lid stays open until the battery is back")
 	_tap(_r("power").get_center())
@@ -195,6 +195,8 @@ func _touch(target: String, step: String) -> void:
 			_drag(c, _r("face").get_center())
 	elif target == "shell":
 		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
+	elif target.begins_with("panel_"):
+		_drag(c, _r("device_body").get_center())
 	elif target == "battery":
 		if step == "battery_out":
 			_drag(c, c + Vector2(110, 0))
@@ -318,7 +320,7 @@ func _target_rect(target: String) -> Rect2:
 
 func _snapshot() -> String:
 	var s = v.session
-	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.lines_done, s.tested,
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.panels_off, s.panels_back, s.grime_done, s.lines_done, s.tested,
 		s.broken_out, s.installed, s.loose, s.joints, s.face_out, s.face_in, s.battery_out, s.battery_in,
 		s.ribbons_open, s.ribbons_shut, s.shield_off, s.shield_back, s.sticker_on, s.powered, v.seated, v.sticker_loose])
 

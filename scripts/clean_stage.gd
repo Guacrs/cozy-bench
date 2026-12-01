@@ -5,6 +5,7 @@ extends RefCounted
 ## The mask stays tiny on purpose, so a phone is only painting a few dozen pixels.
 
 const Paint = preload("res://scripts/paint.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 const MASK := 72
 const STAMP := 18
@@ -118,11 +119,13 @@ func draw(canvas: CanvasItem, session, now: float) -> void:
 	prepare(session)
 	if phase == "idle":
 		return
-	# Cover the whole mat, so the dish and old parts stay out of the close-up.
-	canvas.draw_rect(Rect2(10, 130, 700, 934), Color("1d4e73"))
 	if phase == "overview":
 		_draw_overview(canvas, session)
-	elif phase == "spotless":
+		_draw_bar(canvas, session)
+		return
+	# The close-up covers the mat. The piece slides in from its own spot.
+	canvas.draw_rect(Rect2(10, 130, 700, 934), Color("1d4e73"))
+	if phase == "spotless":
 		_draw_piece(canvas, session, _part_by_id(session, shown_id), PART, false)
 		_draw_sparkles(canvas, now)
 		Paint.text_center(canvas, Rect2(PART.position.x, PART.position.y + 24, PART.size.x, 64), "Spotless!", 48, Color("f6ebd7"), true)
@@ -135,10 +138,17 @@ func draw(canvas: CanvasItem, session, now: float) -> void:
 
 
 func visual_rect(session) -> Rect2:
-	var home := slot_rect(_index_of(session, shown_id))
+	var home := _home(session, shown_id)
 	if phase != "closeup":
 		return home
 	return Rect2(home.position.lerp(PART.position, slide), home.size.lerp(PART.size, slide))
+
+
+func _home(session, id: String) -> Rect2:
+	var part: Dictionary = MatParts.by_id(session.device, id)
+	if not part.is_empty():
+		return MatParts.rect_of(part)
+	return slot_rect(_index_of(session, id))
 
 
 static func slot_rect(index: int) -> Rect2:
@@ -227,8 +237,12 @@ func _fresh_mask(session) -> void:
 
 func _inside(shape: String, x: int, y: int) -> bool:
 	var p := Vector2(x + 0.5, y + 0.5)
-	if shape == "lens":
-		return p.distance_to(Vector2(MASK, MASK) * 0.5) <= float(MASK) * 0.46
+	var mid := Vector2(MASK, MASK) * 0.5
+	if shape == "lens" or shape == "button":
+		return p.distance_to(mid) <= float(MASK) * 0.46
+	if shape == "ring":
+		var d := p.distance_to(mid)
+		return d <= float(MASK) * 0.46 and d >= float(MASK) * 0.22
 	var radius := 8.0 if shape == "shell" else 4.0
 	var box := Rect2(1, 1, MASK - 2, MASK - 2).grow(-radius)
 	var nearest := Vector2(clampf(p.x, box.position.x, box.end.x), clampf(p.y, box.position.y, box.end.y))
@@ -236,16 +250,15 @@ func _inside(shape: String, x: int, y: int) -> bool:
 
 
 func _draw_overview(canvas: CanvasItem, session) -> void:
-	var index := 0
 	for part in session.clean_parts():
 		var id := str(part.get("id", ""))
-		var done: bool = session.grime_done.get(id, false)
-		var rect := slot_rect(index)
-		_draw_piece(canvas, session, part, rect, not done)
-		if not done:
-			_draw_tool_icon(canvas, Rect2(rect.end.x - 64, rect.end.y - 64, 52, 52), str(part.get("tool", "sponge")))
-		index += 1
-	Paint.text_center(canvas, Rect2(40, 196, 640, 36), "One piece at a time", 26, Color("f6ebd7"), true)
+		if bool(session.grime_done.get(id, false)):
+			continue
+		var rect := _home(session, id)
+		var icon := Rect2(rect.end.x - 58, rect.position.y + 6, 48, 48)
+		if icon.end.x > rect.end.x:
+			icon.position.x = rect.position.x + 4
+		_draw_tool_icon(canvas, icon, str(part.get("tool", "sponge")))
 
 
 func _draw_piece(canvas: CanvasItem, _session, part: Dictionary, rect: Rect2, dirty: bool) -> void:
@@ -253,10 +266,14 @@ func _draw_piece(canvas: CanvasItem, _session, part: Dictionary, rect: Rect2, di
 		return
 	var shape := str(part.get("shape", "panel"))
 	var color := Color.html(str(part.get("clean", "e7d3b0")))
-	if shape == "lens":
+	if shape == "lens" or shape == "button":
 		var radius := minf(rect.size.x, rect.size.y) * 0.46
 		canvas.draw_circle(rect.get_center(), radius, color)
 		canvas.draw_arc(rect.get_center(), radius, 0, TAU, 40, color.darkened(0.28), 4.0, true)
+	elif shape == "ring":
+		var outer := minf(rect.size.x, rect.size.y) * 0.46
+		canvas.draw_circle(rect.get_center(), outer, color)
+		canvas.draw_circle(rect.get_center(), outer * 0.48, Color(0.12, 0.28, 0.4, 0.55))
 	else:
 		var radius := 42.0 if shape == "shell" else 22.0
 		Paint.round_rect(canvas, rect, radius, color, color.darkened(0.14))

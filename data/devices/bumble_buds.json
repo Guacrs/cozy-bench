@@ -23,45 +23,31 @@
   ],
   "clean_parts": [
     {
-      "id": "shell",
-      "name": "Ear Shell",
+      "id": "shell_l",
+      "name": "Left Bud",
       "tool": "sponge",
       "shape": "shell",
       "clean": "f2b950"
     },
     {
-      "id": "cup",
-      "name": "Cup Plate",
+      "id": "shell_r",
+      "name": "Right Bud",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "3a2e26"
+      "shape": "shell",
+      "clean": "f2b950"
     },
     {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "band",
-      "name": "Band Plate",
+      "id": "buds_cell",
+      "name": "Buds Battery",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "3a2e26"
+      "shape": "battery",
+      "clean": "7fb0c9"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "pad",
-      "name": "Pad",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "3a2e26"
     }
   ],
@@ -164,5 +150,111 @@
       "time": "day",
       "fx": "notes"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s4",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s6",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s7",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell_l",
+      "name": "Left Bud",
+      "shape": "shell",
+      "role": "panel",
+      "color": "f2b950",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "shell_r",
+      "name": "Right Bud",
+      "shape": "shell",
+      "role": "panel",
+      "color": "f2b950",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "3a2e26",
+      "slot": {
+        "x": 400,
+        "y": 468,
+        "w": 180,
+        "h": 160
+      }
+    },
+    {
+      "id": "buds_cell",
+      "name": "Buds Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 360,
+        "h": 190
+      }
+    }
+  ]
 }

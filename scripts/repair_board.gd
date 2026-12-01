@@ -6,6 +6,7 @@ extends RefCounted
 const Reach = preload("res://scripts/reach.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 const PART_SLOTS := ["slot_a", "slot_b"]
 const STICKER_SLOT := "slot_sticker"
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
@@ -25,12 +26,22 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 					out.append(_target("screw_%s" % screw_id, layout["screws"][screw_id]))
 		"face_off":
 			out.append(_target("face", layout["face"]))
-		"open_shell", "close_shell":
+		"open_shell":
 			out.append(_target("shell", layout["shell"]))
+		"close_shell":
+			var back: Dictionary = MatParts.next_return(session)
+			if back.is_empty():
+				out.append(_target("shell", layout["shell"]))
+			else:
+				out.append({"id": "panel_%s" % str(back.get("id", "")), "rect": MatParts.rect_of(back)})
 		"battery_out":
 			out.append(_target("battery", layout["battery"]))
 		"battery_in":
-			out.append(_target("battery", layout["tray"]["battery"]))
+			var bay: Dictionary = MatParts.find(device, "battery")
+			if bay.is_empty():
+				out.append(_target("battery", layout["tray"]["battery"]))
+			else:
+				out.append({"id": "battery", "rect": MatParts.rect_of(bay)})
 		"unclip_ribbons", "clip_ribbons":
 			var flags: Dictionary = session.ribbons_open if step == "unclip_ribbons" else session.ribbons_shut
 			for id in device.get("ribbons", []):
@@ -39,7 +50,11 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 		"lift_shield":
 			out.append(_target("shield", layout["shield"]))
 		"shield_on":
-			out.append(_target("shield", layout["shield_park"]))
+			var plate: Dictionary = MatParts.find(device, "shield")
+			if plate.is_empty():
+				out.append(_target("shield", layout["shield_park"]))
+			else:
+				out.append({"id": "shield", "rect": MatParts.rect_of(plate)})
 		"clean":
 			if not session.clean_parts().is_empty():
 				var piece_id := str(session.next_clean_id())
@@ -89,9 +104,17 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 			for id in device.get("screws", []):
 				var screw_id := str(id)
 				if not session.screws_in.get(screw_id, false):
-					out.append(_target("screw_%s" % screw_id, layout["screw_dish"][screw_id]))
+					var parked: Dictionary = MatParts.find(device, "screw", screw_id)
+					if parked.is_empty():
+						out.append(_target("screw_%s" % screw_id, layout["screw_dish"][screw_id]))
+					else:
+						out.append({"id": "screw_%s" % screw_id, "rect": MatParts.rect_of(parked)})
 		"face_on":
-			out.append(_target("face", layout["tray"]["face"]))
+			var glass: Dictionary = MatParts.find(device, "face")
+			if glass.is_empty():
+				out.append(_target("face", layout["tray"]["face"]))
+			else:
+				out.append({"id": "face", "rect": MatParts.rect_of(glass)})
 		"power_on":
 			out.append(_target("power", layout["power"]))
 	return out
@@ -139,6 +162,8 @@ static func apply(session, target_id: String) -> bool:
 		if step == "unscrew":
 			return session.unscrew(screw_id)
 		return session.rescrew(screw_id)
+	if target_id.begins_with("panel_"):
+		return session.return_panel(target_id.trim_prefix("panel_"))
 	if target_id == "shell":
 		if step == "open_shell":
 			return session.open_shell()
@@ -237,6 +262,7 @@ static func validate(device: Dictionary, layout: Dictionary) -> PackedStringArra
 					errors.append("%s healthy part shares a socket with a broken one" % id)
 	_check_story(errors, device, id)
 	_check_clean_parts(errors, device, id)
+	_check_mat_parts(errors, device, layout, min_side, id)
 	_check_traces(errors, device, playfield, min_side, clear_top, id)
 	_check_layers(errors, device, layout, playfield, min_side, clear_top, id)
 	_check_rack(errors, layout, playfield, min_side, clear_top, id)
@@ -380,8 +406,94 @@ static func _check_layers(errors: PackedStringArray, device: Dictionary, layout:
 	_check_separated(errors, cells, "%s organizer cells" % id)
 
 
+## Pieces laid out around the gadget. Small gadgets (under 6 screws) come apart
+## into 6-8 pieces; bigger ones into 12-16. Every spot stays on the mat, big
+## enough to drag back, and clear of the gadget and of the other spots.
+static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layout: Dictionary, min_side: float, id: String) -> void:
+	if id.begins_with("spark_"):
+		return
+	var pieces = device.get("mat_parts", null)
+	if not (pieces is Array) or pieces.is_empty():
+		errors.append("%s needs mat_parts, one spot for every piece that comes off" % id)
+		return
+	var screws: Array = device.get("screws", [])
+	var big := screws.size() >= 6
+	var lo := 12 if big else 6
+	var hi := 16 if big else 8
+	if pieces.size() < lo or pieces.size() > hi:
+		errors.append("%s should come apart into %d-%d pieces, found %d" % [id, lo, hi, pieces.size()])
+	var body := Reach.rect(layout["device_body"])
+	var seen := {}
+	var rects: Array = []
+	var screw_seen := {}
+	var roles := {"face": false, "battery": false, "shield": false}
+	var ribbons_seen := {}
+	for part in pieces:
+		if not (part is Dictionary):
+			errors.append("%s has a mat part that is not an object" % id)
+			continue
+		var piece_id := str(part.get("id", ""))
+		var role := str(part.get("role", ""))
+		if piece_id.is_empty() or str(part.get("name", "")).is_empty():
+			errors.append("%s mat part needs an id and a name" % id)
+		if seen.has(piece_id):
+			errors.append("%s mat part %s is duplicated" % [id, piece_id])
+		seen[piece_id] = true
+		if not MatParts.ROLES.has(role):
+			errors.append("%s mat part %s has an unknown role" % [id, piece_id])
+		if not MatParts.SHAPES.has(str(part.get("shape", ""))):
+			errors.append("%s mat part %s has an unknown shape" % [id, piece_id])
+		if not Color.html_is_valid(str(part.get("color", ""))):
+			errors.append("%s mat part %s needs a color" % [id, piece_id])
+		var spot := MatParts.rect_of(part)
+		if not MatParts.MAT.encloses(spot):
+			errors.append("%s mat part %s sits outside the mat" % [id, piece_id])
+		if not Reach.big_enough(spot, min_side):
+			errors.append("%s mat part %s is smaller than %d px" % [id, piece_id, int(min_side)])
+		if Reach.overlap_area(spot, body) > 1.0:
+			errors.append("%s mat part %s overlaps the gadget" % [id, piece_id])
+		for screw_id in screws:
+			var on_gadget := Reach.rect(layout["screws"][str(screw_id)])
+			if Reach.overlap_area(spot, on_gadget) > 1.0:
+				errors.append("%s mat part %s overlaps a screw still on the gadget" % [id, piece_id])
+				break
+		rects.append(spot)
+		if role == "screw":
+			if not screws.has(piece_id):
+				errors.append("%s mat screw %s is not one of its screws" % [id, piece_id])
+			screw_seen[piece_id] = true
+		elif role == "ribbon":
+			if not device.get("ribbons", []).has(piece_id):
+				errors.append("%s mat ribbon %s is not one of its ribbons" % [id, piece_id])
+			ribbons_seen[piece_id] = true
+		elif roles.has(role):
+			roles[role] = true
+	_check_separated(errors, rects, "%s mat" % id)
+	for screw_id in screws:
+		if not screw_seen.has(str(screw_id)):
+			errors.append("%s screw %s has no mat spot" % [id, screw_id])
+	if device.get("face", null) is Dictionary and not roles["face"]:
+		errors.append("%s face has no mat spot" % id)
+	if device.get("battery", null) is Dictionary and not roles["battery"]:
+		errors.append("%s battery has no mat spot" % id)
+	if bool(device.get("shield", false)) and not roles["shield"]:
+		errors.append("%s shield has no mat spot" % id)
+	for ribbon in device.get("ribbons", []):
+		if not ribbons_seen.has(str(ribbon)):
+			errors.append("%s ribbon %s has no mat spot" % [id, ribbon])
+	# Spares, the old-parts dish and Power stay tappable while the mat is full.
+	var reserved: Array = [Reach.rect(layout["power"])]
+	for key in ["part0", "part1", "discard", "sticker"]:
+		reserved.append(Reach.rect(layout["tray"][key]))
+	for spot in rects:
+		for other in reserved:
+			if Reach.overlap_area(spot, other) > 1.0:
+				errors.append("%s mat overlaps a spot the later steps still need" % id)
+				return
+
+
 const CLEAN_TOOLS := ["sponge", "spray"]
-const SPONGE_SHAPES := ["shell", "panel"]
+const SPONGE_SHAPES := ["shell", "panel", "door", "ring", "board", "button", "battery"]
 const SPRAY_SHAPES := ["glass", "lens"]
 
 

@@ -27,45 +27,38 @@
   ],
   "clean_parts": [
     {
-      "id": "deck",
-      "name": "Deck",
+      "id": "shell_l",
+      "name": "Left Shell",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "7a5a8a"
+    },
+    {
+      "id": "shell_r",
+      "name": "Right Shell",
       "tool": "sponge",
       "shape": "shell",
       "clean": "7a5a8a"
     },
     {
       "id": "plate",
-      "name": "Plate",
+      "name": "Back Plate",
       "tool": "sponge",
       "shape": "panel",
+      "clean": "7a5a8a"
+    },
+    {
+      "id": "key_plate",
+      "name": "Key Plate",
+      "tool": "sponge",
+      "shape": "button",
       "clean": "f6c98a"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "rail",
-      "name": "Rail",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f6c98a"
-    },
-    {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "lip",
-      "name": "Lip",
-      "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "f6c98a"
     }
   ],
@@ -111,5 +104,189 @@
       "time": "night",
       "fx": "stars"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s4",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s6",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s7",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "key_plate",
+      "name": "Key Plate",
+      "shape": "button",
+      "role": "face",
+      "color": "f6c98a",
+      "slot": {
+        "x": 368,
+        "y": 440,
+        "w": 332,
+        "h": 96
+      }
+    },
+    {
+      "id": "shell_l",
+      "name": "Left Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "7a5a8a",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "shell_r",
+      "name": "Right Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "7a5a8a",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "plate",
+      "name": "Back Plate",
+      "shape": "panel",
+      "role": "panel",
+      "color": "7a5a8a",
+      "slot": {
+        "x": 18,
+        "y": 440,
+        "w": 330,
+        "h": 96
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "f6c98a",
+      "slot": {
+        "x": 18,
+        "y": 548,
+        "w": 330,
+        "h": 96
+      }
+    },
+    {
+      "id": "r0",
+      "name": "Ribbon",
+      "shape": "ribbon",
+      "role": "ribbon",
+      "color": "e0a040",
+      "slot": {
+        "x": 368,
+        "y": 548,
+        "w": 332,
+        "h": 96
+      }
+    }
+  ]
 }

@@ -10,6 +10,7 @@ const Reach = preload("res://scripts/reach.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const Bench3D = preload("res://scripts/bench3d.gd")
 const View3D = preload("res://scripts/repair_view_3d.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 var v
 var L: Dictionary
@@ -146,6 +147,12 @@ func _touch(target: String, step: String) -> bool:
 			return false
 		var c: Vector2 = t["center"]
 		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
+	elif target.begins_with("panel_"):
+		var shell := _bring("shell")
+		if shell.is_empty():
+			return false
+		var piece: Dictionary = MatParts.by_id(v.device, target.trim_prefix("panel_"))
+		_drag(MatParts.rect_of(piece).get_center(), shell["center"])
 	elif target.begins_with("grime_"):
 		var t := _bring(target)
 		if t.is_empty():
@@ -223,7 +230,7 @@ func _select_tool(name: String) -> void:
 
 func _snapshot() -> String:
 	var s = v.session
-	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.lines_done, s.tested,
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.panels_off, s.panels_back, s.grime_done, s.lines_done, s.tested,
 		s.broken_out, s.installed, s.sticker_on, s.powered, v.seated, v.sticker_loose])
 
 

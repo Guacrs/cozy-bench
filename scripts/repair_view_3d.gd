@@ -98,6 +98,12 @@ func _press(point: Vector2) -> void:
 			return
 	var step: String = session.current_step()
 
+	# A piece waiting on the mat, dragged back onto the gadget.
+	if step == "close_shell":
+		var cover: Dictionary = MatParts.next_return(session)
+		if not cover.is_empty() and MatParts.rect_of(cover).has_point(point):
+			_begin_drag("panel_%s" % str(cover.get("id", "")), [{"id": "panel_%s" % str(cover.get("id", "")), "rect": MatParts.rect_of(cover)}], point)
+			return
 	# Flat pieces off to the side: the screw dish, the parts tray and Power.
 	if step == "rescrew":
 		for raw in device.get("screws", []):
@@ -196,6 +202,21 @@ func _release() -> void:
 		return
 	if gesture == "drag":
 		var id := gesture_id
+		if id.begins_with("panel_"):
+			var shell := Bench3D.find(_targets(), "shell")
+			var near: bool = not shell.is_empty() and shell["visible"] and pointer.distance_to(shell["center"]) <= float(shell["radius"]) + 80.0
+			if near and session.return_panel(id.trim_prefix("panel_")):
+				_progress_made()
+				_juice(shell["center"], "snap")
+			elif shell.is_empty() or not shell["visible"]:
+				_toast("Turn the back toward you, then drop the piece on it.")
+				boost_until = _now() + 3.0
+			else:
+				_slip("Drop it back on the gadget.")
+			_end_gesture()
+			_refresh_hint()
+			queue_redraw()
+			return
 		var list := _targets()
 		var spot_id := "sticker_spot" if id == "sticker" else "slot_for_%s" % id.trim_prefix("good_")
 		var spot := Bench3D.find(list, spot_id)
@@ -236,7 +257,7 @@ func _seat_screw_3d(id: String) -> void:
 	seated[id] = true
 	var t := Bench3D.find(_targets(), "screw_%s" % id)
 	var to: Vector2 = t.get("center", VIEW.get_center())
-	_fly("screw_%s" % id, Reach.rect(layout["screw_dish"][id]).get_center(), to)
+	_fly("screw_%s" % id, _screw_park(id), to)
 	audio.play("tick")
 	_progress_made()
 	if not t.is_empty() and not t["visible"]:
@@ -347,6 +368,13 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func _remove_origin() -> Vector2:
+	var shell := Bench3D.find(_targets(), "shell")
+	if not shell.is_empty():
+		return shell["center"]
+	return VIEW.get_center()
+
+
 func _model_screen_rect() -> Rect2:
 	var s := Bench3D.size_of(device) * 0.5
 	var r := Rect2()
@@ -369,7 +397,7 @@ func _draw_dish_screws() -> void:
 	for raw in device.get("screws", []):
 		var id := str(raw)
 		if session.screws_out.get(id, false) and not session.screws_in.get(id, false) and not seated.has(id) and not flyers.has("screw_%s" % id):
-			Paint.screw(self, Reach.rect(layout["screw_dish"][id]).get_center(), 19, float(id.hash() % 5), session.screw_head(id))
+			Paint.screw(self, _screw_park(id), 19, float(id.hash() % 5), session.screw_head(id))
 
 
 ## Rings, readings and hold meters drawn over the 3D view, pinned to the parts.

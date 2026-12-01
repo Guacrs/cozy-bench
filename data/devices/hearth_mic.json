@@ -23,8 +23,8 @@
   ],
   "clean_parts": [
     {
-      "id": "body",
-      "name": "Body",
+      "id": "shell",
+      "name": "Mic Shell",
       "tool": "sponge",
       "shape": "shell",
       "clean": "c47b5a"
@@ -34,34 +34,20 @@
       "name": "Grille",
       "tool": "sponge",
       "shape": "panel",
-      "clean": "f6e7c1"
+      "clean": "c47b5a"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "ring",
-      "name": "Ring",
+      "id": "mic_cell",
+      "name": "Mic Battery",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f6e7c1"
+      "shape": "battery",
+      "clean": "7fb0c9"
     },
     {
-      "id": "lens",
-      "name": "Lamp Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "base",
-      "name": "Base",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "f6e7c1"
     }
   ],
@@ -166,5 +152,98 @@
       "time": "night",
       "fx": "notes"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell",
+      "name": "Mic Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "c47b5a",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "grille",
+      "name": "Grille",
+      "shape": "panel",
+      "role": "panel",
+      "color": "c47b5a",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "f6e7c1",
+      "slot": {
+        "x": 400,
+        "y": 468,
+        "w": 180,
+        "h": 160
+      }
+    },
+    {
+      "id": "mic_cell",
+      "name": "Mic Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 360,
+        "h": 190
+      }
+    }
+  ]
 }

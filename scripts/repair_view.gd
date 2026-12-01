@@ -14,14 +14,15 @@ const Workshop = preload("res://scripts/workshop.gd")
 const PolishView = preload("res://scripts/polish_view.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
 const AMBER := Color("f2b950")
 const MOSS := Color("6e8b74")
-## Portrait bench: a blue cutting mat in the middle with the gadget on top and
-## spots for removed parts below it, a row of tools along the bottom, a sticky
-## note top-right that counts progress, and words only when they help.
+## Portrait bench: a blue cutting mat with the gadget upper-middle. Every piece
+## that comes off flies to its own spot around it. Tools sit in a row along the
+## bottom, and a sticky note top-right counts progress.
 const MAT := Rect2(16, 136, 688, 920)
 const NOTE := Rect2(440, 14, 266, 112)
 const RACK_PANEL := Rect2(0, 1064, 720, 216)
@@ -409,6 +410,8 @@ func _press(point: Vector2) -> void:
 			gesture_id = hit
 		else:
 			_begin_drag(hit, targets, point)
+	elif hit.begins_with("panel_"):
+		_begin_drag(hit, targets, point)
 	elif hit.begins_with("ribbon_"):
 		gesture = "flick" if step == "unclip_ribbons" else "latch"
 		gesture_id = hit.trim_prefix("ribbon_")
@@ -451,7 +454,7 @@ func _move(from: Vector2, to: Vector2) -> void:
 				if session.remove_face():
 					_progress_made()
 					var at: Vector2 = Reach.rect(layout["face"]).get_center()
-					_fly("face", at, Reach.rect(layout["tray"]["discard"]).get_center())
+					_fly("face", at, _park_center("face", at))
 					_juice(at, "pop")
 		"lift":
 			if gesture_start.distance_to(to) >= PULL_DISTANCE:
@@ -459,19 +462,23 @@ func _move(from: Vector2, to: Vector2) -> void:
 				_end_gesture()
 				if id == "battery" and session.remove_battery():
 					_progress_made()
-					_fly("battery", Reach.rect(layout["battery"]).get_center(), Reach.rect(layout["tray"]["battery"]).get_center())
-					_juice(Reach.rect(layout["battery"]).get_center(), "pop")
+					var from_bat: Vector2 = Reach.rect(layout["battery"]).get_center()
+					_fly("battery", from_bat, _park_center("battery", from_bat))
+					_juice(from_bat, "pop")
 				elif id == "shield" and session.lift_shield():
 					_progress_made()
-					_fly("shield", Reach.rect(layout["shield"]).get_center(), Reach.rect(layout["shield_park"]).get_center())
-					_juice(Reach.rect(layout["shield"]).get_center(), "pop")
+					var from_plate: Vector2 = Reach.rect(layout["shield"]).get_center()
+					_fly("shield", from_plate, _park_center("shield", from_plate))
+					_juice(from_plate, "pop")
 		"flick":
 			if gesture_start.distance_to(to) >= FLICK_DISTANCE:
 				var id := gesture_id
 				_end_gesture()
 				if session.unclip(id):
 					_progress_made()
-					_juice(Reach.rect(layout["ribbons"][id]).get_center(), "tick")
+					var from_rib: Vector2 = Reach.rect(layout["ribbons"][id]).get_center()
+					_fly("piece_%s" % id, from_rib, _park_center("ribbon", from_rib, id))
+					_juice(from_rib, "tick")
 		"seat":
 			if gesture_start.distance_to(to) > 28.0:
 				_end_gesture()
@@ -482,13 +489,22 @@ func _move(from: Vector2, to: Vector2) -> void:
 		"pry":
 			if gesture_start.distance_to(to) >= PRY_DISTANCE:
 				_end_gesture()
-				if session.open_shell():
+				var cover: Dictionary = MatParts.next_panel(session)
+				if not cover.is_empty() and session.lift_panel(str(cover.get("id", ""))):
 					_progress_made()
-					_juice(Reach.rect(layout["shell"]).get_center(), "pop")
+					var spot: Vector2 = MatParts.rect_of(cover).get_center()
+					_fly("piece_%s" % str(cover.get("id", "")), _remove_origin(), spot)
+					_juice(_remove_origin(), "pop")
+				elif session.open_shell():
+					_progress_made()
+					_juice(_remove_origin(), "pop")
 		"close":
 			if gesture_start.distance_to(to) >= SWIPE_DISTANCE:
 				_end_gesture()
-				if session.close_shell():
+				if not MatParts.next_return(session).is_empty():
+					_toast("Drag each piece back from its spot.")
+					boost_until = _now() + 2.5
+				elif session.close_shell():
 					_progress_made()
 					_juice(Reach.rect(layout["shell"]).get_center(), "snap")
 		"pull":
@@ -546,6 +562,13 @@ func _release() -> void:
 				_juice(Reach.rect(layout["shield"]).get_center(), "snap")
 			else:
 				_slip("The shield sits back over the board.")
+		elif id.begins_with("panel_"):
+			var panel_id := id.trim_prefix("panel_")
+			if _near_rect(drop, Reach.rect(layout["device_body"]), 80.0) and session.return_panel(panel_id):
+				_progress_made()
+				_juice(Reach.rect(layout["device_body"]).get_center(), "snap")
+			else:
+				_slip("Drop it back on the gadget.")
 		elif id.begins_with("good_"):
 			var part_id := id.trim_prefix("good_")
 			var slot_name: String = session.part_slot(part_id)
@@ -775,7 +798,7 @@ func _twist_to(point: Vector2) -> void:
 		_end_gesture()
 		twist.erase(id)
 		var home := _twist_center(id)
-		var dish: Vector2 = Reach.rect(layout["screw_dish"][id]).get_center()
+		var dish: Vector2 = _screw_park(id)
 		if session.current_step() == "unscrew" and session.unscrew(id):
 			_progress_made()
 			_fly("screw_%s" % id, home, dish)
@@ -790,7 +813,7 @@ func _seat_screw(id: String) -> void:
 	if seated.has(id):
 		return
 	seated[id] = true
-	_fly("screw_%s" % id, Reach.rect(layout["screw_dish"][id]).get_center(), Reach.rect(layout["screws"][id]).get_center())
+	_fly("screw_%s" % id, _screw_park(id), Reach.rect(layout["screws"][id]).get_center())
 	audio.play("tick")
 	_progress_made()
 
@@ -898,7 +921,22 @@ func _over_tray(point: Vector2) -> bool:
 
 
 func _fly(id: String, from: Vector2, to: Vector2) -> void:
-	flyers[id] = {"from": from, "to": to, "start": _now(), "dur": 0.38}
+	flyers[id] = {"from": from, "to": to, "start": _now(), "dur": 0.42}
+
+
+func _remove_origin() -> Vector2:
+	return Reach.rect(layout["shell"]).get_center()
+
+
+func _park_center(role: String, fallback: Vector2, id: String = "") -> Vector2:
+	var part: Dictionary = MatParts.find(device, role, id)
+	if part.is_empty():
+		return fallback
+	return MatParts.rect_of(part).get_center()
+
+
+func _screw_park(id: String) -> Vector2:
+	return _park_center("screw", Reach.rect(layout["screw_dish"][id]).get_center(), id)
 
 
 func _flying(id: String) -> Dictionary:
@@ -1247,6 +1285,9 @@ func _draw() -> void:
 			_draw_shield(lifted)
 		elif gesture_id == "face":
 			_draw_face(lifted, "new")
+		elif gesture_id.begins_with("panel_"):
+			var carried: Dictionary = MatParts.by_id(device, gesture_id.trim_prefix("panel_"))
+			MatParts.draw_part(self, lifted.grow(-8), carried, 1.0)
 		else:
 			_draw_chip(lifted.grow(-12), _drag_label(), "new")
 	elif gesture == "scrub":
@@ -1411,40 +1452,62 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			draw_line(Vector2(r.end.x - 16, cy), Vector2(r.end.x - 4, cy), Color("cfc8be"), 3.0, true)
 
 
-## The mat is the parts tray: every removed or waiting piece has its own faint
-## outline on the mat, old parts go in a little bin, and screws in a dish.
+## Ghosts of every piece, then the ones that have already flown to their spots.
+## Screws share one round dish. Nothing else is drawn until it leaves the gadget.
 func _draw_organizer() -> void:
-	var ghost := Color(1, 1, 1, 0.38)
-	var labels := {"part0": "Spare", "part1": "Spare", "face": "Front", "battery": "Battery", "sticker": "Badge"}
-	for key in ["part0", "part1", "face", "battery", "sticker"]:
-		var used := false
-		match key:
-			"part0":
-				used = device.get("parts", []).size() > 0
-			"part1":
-				used = device.get("parts", []).size() > 1
-			"face":
-				used = session.has_face()
-			"battery":
-				used = session.has_battery()
-			"sticker":
-				used = session.has_sticker()
-		if not used:
+	var screws: Array = []
+	for part in MatParts.list(device):
+		if typeof(part) != TYPE_DICTIONARY:
 			continue
-		var cell: Rect2 = Reach.rect(layout["tray"][key])
-		Paint.dashed_round_rect(self, cell.grow(-6), 16, ghost, 2.5)
-		Paint.text_center(self, Rect2(cell.position + Vector2(0, cell.size.y - 24), Vector2(cell.size.x, 18)), str(labels[key]), 13, Color(1, 1, 1, 0.5), true)
-	var discard: Rect2 = Reach.rect(layout["tray"]["discard"])
-	_well(discard.grow(-6), Color("5d6d7a"))
-	Paint.text_center(self, Rect2(discard.position + Vector2(0, 10), Vector2(discard.size.x, 20)), "Old parts", 14, Color(1, 1, 1, 0.75), true)
-	if session.has_shield() and session.shield_off and not session.shield_back:
-		Paint.dashed_round_rect(self, Reach.rect(layout["shield_park"]).grow(-6), 16, ghost, 2.5)
-	var showing_power: bool = session.current_step() == "power_on" or session.powered
-	if not showing_power:
-		Paint.soft_shadow(self, DISH, 36, Vector2(0, 6), 10, 0.35)
-		Paint.round_rect(self, DISH, 36, Color("d8d3cc"), Color("9e978f"))
-		Paint.round_rect(self, DISH.grow(-8), 30, Color("8e8780"), Color("b9b2aa"))
-		Paint.round_outline(self, DISH, 36, Color("6d6660"), 2.0)
+		if str(part.get("role", "")) == "screw":
+			screws.append(part)
+	if not screws.is_empty():
+		var dish := MatParts.rect_of(screws[0])
+		for part in screws:
+			dish = dish.merge(MatParts.rect_of(part))
+		dish = dish.grow(18)
+		_draw_ellipse(dish.get_center() + Vector2(0, 6), dish.size * 0.5, Color(0, 0, 0, 0.22))
+		_draw_ellipse(dish.get_center(), dish.size * 0.5, Color("cfc8bf"))
+		var well := dish.grow(-12)
+		_draw_ellipse(well.get_center(), well.size * 0.5, Color("8a837c"))
+		_draw_ellipse_outline(dish.get_center(), dish.size * 0.5, Color("6d6660"), 3.0)
+	for part in MatParts.list(device):
+		if typeof(part) != TYPE_DICTIONARY:
+			continue
+		var piece_id := str(part.get("id", ""))
+		if gesture == "drag" and gesture_id == "panel_%s" % piece_id:
+			continue
+		if flyers.has("piece_%s" % piece_id) or flyers.has("screw_%s" % piece_id):
+			continue
+		if str(part.get("role", "")) == "screw" and MatParts.parked(session, part):
+			continue
+		if str(part.get("role", "")) == "face" and flyers.has("face"):
+			continue
+		if str(part.get("role", "")) == "battery" and flyers.has("battery"):
+			continue
+		if str(part.get("role", "")) == "shield" and flyers.has("shield"):
+			continue
+		var rect := MatParts.rect_of(part)
+		if MatParts.parked(session, part):
+			MatParts.draw_part(self, rect.grow(-6), part, 1.0)
+		elif not MatParts.is_out(session, part):
+			MatParts.draw_part(self, rect.grow(-8), part, 0.35)
+
+
+func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 48:
+		var ang := TAU * float(i) / 48.0
+		pts.append(center + Vector2(cos(ang) * radius.x, sin(ang) * radius.y))
+	draw_colored_polygon(pts, color)
+
+
+func _draw_ellipse_outline(center: Vector2, radius: Vector2, color: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 49:
+		var ang := TAU * float(i) / 48.0
+		pts.append(center + Vector2(cos(ang) * radius.x, sin(ang) * radius.y))
+	draw_polyline(pts, color, width, true)
 
 
 func _well(r: Rect2, color: Color) -> void:
@@ -1526,7 +1589,9 @@ func _draw_interior() -> void:
 			plate.position += (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
 		_draw_shield(plate)
 	elif session.has_shield() and session.shield_off and not session.shield_back and not flyers.has("shield") and not (gesture == "drag" and gesture_id == "shield"):
-		_draw_shield(Reach.rect(layout["shield_park"]))
+		var rested: Dictionary = MatParts.find(device, "shield")
+		if rested.is_empty():
+			_draw_shield(Reach.rect(layout["shield_park"]))
 	_draw_ribbons()
 	_draw_bay()
 
@@ -1823,7 +1888,7 @@ func _draw_screws() -> void:
 		var key := str(screw_id)
 		var head: String = session.screw_head(key)
 		var home: Vector2 = Reach.rect(layout["screws"][key]).get_center()
-		var dish: Vector2 = Reach.rect(layout["screw_dish"][key]).get_center()
+		var dish: Vector2 = _screw_park(key)
 		var flying := flyers.has("screw_%s" % key)
 		var turned := float(twist.get(key, 0.0))
 		var k := clampf(absf(turned) / TWIST_NEEDED, 0.0, 1.0)
@@ -1861,7 +1926,7 @@ func _draw_tray_tokens() -> void:
 		if not session.installed.get(part_id, false) and not session.loose.has(part_id):
 			if gesture == "drag" and gesture_id == "good_%s" % part_id:
 				Paint.dashed_round_rect(self, home.grow(-10), 12, Color(INK, 0.35), 2.0)
-			else:
+			elif _spares_visible():
 				var ready: bool = session.broken_out.get(part_id, false)
 				# The tray only says which part is spare once the fault is found.
 				var label := part_name if (ready or not readings.is_empty() or session.current_step() == "done") else "Spare part"
@@ -1871,19 +1936,25 @@ func _draw_tray_tokens() -> void:
 			Paint.round_rect(self, chip, 6, Color("6f5048"), Color("5a3d36"))
 			draw_line(chip.position + Vector2(20, 6), chip.position + Vector2(34, 22), Color("2b1a16"), 2.0)
 			stacked += 1
-	if session.has_face() and session.face_out and not flyers.has("face"):
+	if session.has_face() and session.face_out and not flyers.has("face") and MatParts.find(device, "face").is_empty():
 		var shard := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
 		Paint.round_rect(self, shard, 6, Color(0.75, 0.85, 0.9, 0.8), Color(0.5, 0.6, 0.68, 0.8))
 		draw_polyline(PackedVector2Array([shard.position + Vector2(30, 2), shard.position + Vector2(44, 12), shard.position + Vector2(38, 20)]), Color("2f3d4c"), 2.0)
 	var face_cell: Rect2 = Reach.rect(layout["tray"]["face"])
-	if session.has_face() and not session.face_in and not (gesture == "drag" and gesture_id == "face"):
+	if session.has_face() and MatParts.find(device, "face").is_empty() and not session.face_in and not (gesture == "drag" and gesture_id == "face"):
 		_draw_face(face_cell.grow(-14), "new" if session.face_out else "waiting")
 	var bay_cell: Rect2 = Reach.rect(layout["tray"]["battery"])
-	if session.has_battery() and session.battery_out and not session.battery_in and not flyers.has("battery") and not (gesture == "drag" and gesture_id == "battery"):
+	if session.has_battery() and MatParts.find(device, "battery").is_empty() and session.battery_out and not session.battery_in and not flyers.has("battery") and not (gesture == "drag" and gesture_id == "battery"):
 		_draw_battery(bay_cell.grow(-14))
-	if session.has_sticker() and not session.sticker_on and not sticker_loose and not (gesture == "drag" and gesture_id == "sticker"):
+	if session.has_sticker() and not session.sticker_on and not sticker_loose and session.current_step() == "place_sticker" and not (gesture == "drag" and gesture_id == "sticker"):
 		var well: Rect2 = Reach.rect(layout["tray"]["sticker"])
 		_draw_badge(well.get_center() + Vector2(0, -10), 28, "")
+
+
+## Spare chips stay off the mat until the fix, so take-apart is just the pieces.
+func _spares_visible() -> bool:
+	var step := str(session.current_step())
+	return step in ["diagnose", "swap_parts", "solder", "place_sticker", "shield_on", "clip_ribbons", "battery_in", "close_shell", "rescrew", "face_on", "power_on", "done"]
 
 
 func _draw_power() -> void:
@@ -1925,6 +1996,11 @@ func _draw_flyers() -> void:
 			_draw_shield(Rect2(p - Vector2(100, 70), Vector2(200, 140)))
 		elif str(id) == "face":
 			_draw_face(Rect2(p - Vector2(90, 60), Vector2(180, 120)), "cracked")
+		elif str(id).begins_with("piece_"):
+			var flying: Dictionary = MatParts.by_id(device, str(id).trim_prefix("piece_"))
+			var spot := MatParts.rect_of(flying)
+			var size := spot.size if spot.size.x > 8.0 else Vector2(120, 80)
+			MatParts.draw_part(self, Rect2(p - size * 0.5, size), flying, 1.0)
 		else:
 			_draw_chip(Rect2(p - Vector2(60, 36), Vector2(120, 72)), "", "broken")
 
@@ -2143,12 +2219,18 @@ func _phase() -> Dictionary:
 	var tally := [0, 0]
 	match name:
 		"Take apart":
-			_count(tally, s.screws_out)
-			_count_one(tally, s.has_face(), s.face_out)
-			_count_one(tally, true, s.shell_open)
-			_count_one(tally, s.has_battery(), s.battery_out)
-			_count(tally, s.ribbons_open)
-			_count_one(tally, s.has_shield(), s.shield_off)
+			if not MatParts.list(device).is_empty():
+				for part in MatParts.list(device):
+					tally[1] += 1
+					if MatParts.is_out(s, part):
+						tally[0] += 1
+			else:
+				_count(tally, s.screws_out)
+				_count_one(tally, s.has_face(), s.face_out)
+				_count_one(tally, true, s.shell_open)
+				_count_one(tally, s.has_battery(), s.battery_out)
+				_count(tally, s.ribbons_open)
+				_count_one(tally, s.has_shield(), s.shield_off)
 		"Clean":
 			_count(tally, s.grime_done)
 		"Fix":
@@ -2161,12 +2243,18 @@ func _phase() -> Dictionary:
 				_count(tally, s.joints)
 			_count_one(tally, s.has_sticker(), s.sticker_on)
 		"Put back":
-			_count_one(tally, s.has_shield(), s.shield_back)
-			_count(tally, s.ribbons_shut)
-			_count_one(tally, s.has_battery(), s.battery_in)
-			_count_one(tally, true, s.shell_closed)
-			_count(tally, s.screws_in)
-			_count_one(tally, s.has_face(), s.face_in)
+			if not MatParts.list(device).is_empty():
+				for part in MatParts.list(device):
+					tally[1] += 1
+					if MatParts.is_home(s, part):
+						tally[0] += 1
+			else:
+				_count_one(tally, s.has_shield(), s.shield_back)
+				_count(tally, s.ribbons_shut)
+				_count_one(tally, s.has_battery(), s.battery_in)
+				_count_one(tally, true, s.shell_closed)
+				_count(tally, s.screws_in)
+				_count_one(tally, s.has_face(), s.face_in)
 		"Power on":
 			_count_one(tally, true, s.powered)
 	return {"name": name, "done": tally[0], "total": tally[1]}

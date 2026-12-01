@@ -9,6 +9,7 @@ extends RefCounted
 ## suction cup lifts cracked glass. Nothing ever fails for good; a wrong move is
 ## just refused and counted as a slip, and an out-of-order move gets a gentle note.
 
+const MatParts = preload("res://scripts/mat_parts.gd")
 const TOOLS := ["hand", "phillips", "torx", "pry", "probe", "iron", "suction", "sponge", "spray"]
 const SOCKETS := ["slot_a", "slot_b"]
 
@@ -37,6 +38,9 @@ var ribbons_open := {}
 var ribbons_shut := {}
 var shield_off := false
 var shield_back := false
+## Extra covers pried off one at a time while the shell is opening, then dragged back.
+var panels_off := {}
+var panels_back := {}
 var sticker_on := false
 var powered := false
 var held := ""
@@ -74,6 +78,9 @@ func _init(p_device: Dictionary, p_steps: Array) -> void:
 	for id in device.get("ribbons", []):
 		ribbons_open[str(id)] = false
 		ribbons_shut[str(id)] = false
+	for panel_id in MatParts.panel_ids(device):
+		panels_off[str(panel_id)] = false
+		panels_back[str(panel_id)] = false
 
 
 func current_step() -> String:
@@ -275,7 +282,38 @@ func remove_face() -> bool:
 func open_shell() -> bool:
 	if current_step() != "open_shell" or tool != "pry":
 		return false
+	for id in panels_off.keys():
+		panels_off[id] = true
 	shell_open = true
+	return true
+
+
+## Pry the next cover off. The last one opens the shell.
+func lift_panel(id: String) -> bool:
+	if current_step() != "open_shell" or tool != "pry":
+		return false
+	if not panels_off.has(id) or bool(panels_off[id]):
+		return false
+	var nxt: Dictionary = MatParts.next_panel(self)
+	if str(nxt.get("id", "")) != id:
+		return false
+	panels_off[id] = true
+	if _all_flags(panels_off):
+		shell_open = true
+	return true
+
+
+func return_panel(id: String) -> bool:
+	if current_step() != "close_shell":
+		return false
+	if not bool(panels_off.get(id, false)) or bool(panels_back.get(id, false)):
+		return false
+	var nxt: Dictionary = MatParts.next_return(self)
+	if str(nxt.get("id", "")) != id:
+		return false
+	panels_back[id] = true
+	if _all_flags(panels_back):
+		shell_closed = true
 	return true
 
 
@@ -513,6 +551,8 @@ func insert_battery() -> bool:
 func close_shell() -> bool:
 	if current_step() != "close_shell" or held != "":
 		return false
+	for id in panels_back.keys():
+		panels_back[id] = true
 	shell_closed = true
 	return true
 
@@ -579,6 +619,9 @@ func hint() -> Dictionary:
 		"face_off":
 			return {"target": "face", "tool": need, "text": "Hold the suction cup on the cracked %s, then pull it away." % _face_name()}
 		"open_shell":
+			var nxt: Dictionary = MatParts.next_panel(self)
+			if not nxt.is_empty():
+				return {"target": "shell", "tool": need, "text": "Pry the %s off." % str(nxt.get("name", "cover"))}
 			return {"target": "shell", "tool": need, "text": "Pry the lid up with the pry tool."}
 		"battery_out":
 			return {"target": "battery", "tool": need, "text": "Slide the battery out to the tray."}
@@ -633,6 +676,9 @@ func hint() -> Dictionary:
 		"battery_in":
 			return {"target": "battery", "tool": need, "text": "Slide the battery back into its bay."}
 		"close_shell":
+			var back: Dictionary = MatParts.next_return(self)
+			if not back.is_empty():
+				return {"target": "panel_%s" % str(back.get("id", "")), "tool": need, "text": "Drag the %s back onto the gadget." % str(back.get("name", "piece"))}
 			return {"target": "shell", "tool": need, "text": "Close the shell."}
 		"rescrew":
 			for id in device.get("screws", []):
@@ -726,6 +772,10 @@ func _done(step: String) -> bool:
 func _all_true(flags: Dictionary) -> bool:
 	if flags.is_empty():
 		return false
+	return _all_flags(flags)
+
+
+func _all_flags(flags: Dictionary) -> bool:
 	for key in flags.keys():
 		if not flags[key]:
 			return false
