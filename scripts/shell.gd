@@ -306,6 +306,7 @@ func _device_card(device: Dictionary) -> Control:
 	var thumb := DeviceThumb.new()
 	thumb.device = device
 	thumb.repaired = repaired
+	thumb.stars = Progress.stars_for(device_id)
 	thumb.custom_minimum_size = Vector2(0, 150)
 	thumb.size_flags_vertical = SIZE_EXPAND_FILL
 	box.add_child(thumb)

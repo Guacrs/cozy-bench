@@ -1,6 +1,6 @@
 # Cozy Bench
 
-A cozy gadget-repair game for Android. You work a warm bench, not a shop counter: six made-up gaming gadgets, the same careful repair each time, and no ads in the middle of a job.
+A cozy gadget-repair game for Android. You work a warm bench, not a shop counter: six made-up gaming gadgets, each opened a little differently, and no ads in the middle of a job.
 
 Godot **4.7.2**, GDScript, package `com.guacrs.cozybench`.
 
@@ -14,12 +14,22 @@ Art and the little clicks are drawn and synthesized in the project. There are no
 
 ## How to play
 
-1. **Play** opens the bench. Six gadgets are shown with a picture. Fixed ones light up and get a **Fixed** tag.
-2. The card at the bottom of the bench says what to do next, starting with **TAP**, **DRAG**, **RUB** or **PRESS**, and tracks your place in the eight steps. A pulsing ring and a fingertip point at the spot. For drags, a dashed arrow runs from the tray to the glowing socket. **Hint** makes the pointer bigger. A short how-to card appears before your first repair.
-3. The repair is always the same sequence: unscrew, lift the shell, wipe the grime, swap one or two broken parts from the tray, set the badge in its only slot, close the shell, put the screws back, press **Power**.
-4. Parts snap when they are near their own slot. A miss puts the part back in the tray. **Reset parts** does the same for anything you have already seated, until the shell is closed. Nothing is simulated with physics, so a part cannot fall off the desk or behind the bench.
-5. A successful power-on is saved immediately. **Next gadget** opens the next one that still needs fixing. Leaving early starts that gadget over; finished ones stay fixed.
-6. **Shop & Settings** has Mute, a gentle shake toggle, a button to show the how-to card again, and three buttons marked **Coming soon** (Remove Ads, Device pack, Skin pack). They charge nothing. This version has no ads SDK and no billing SDK.
+1. **Play** opens the bench. Six gadgets are shown with a picture. Fixed ones light up and show their best stars.
+2. Tools hang in the **rack** on the left: a Phillips (+) driver, a Torx (star) driver, a pry tool and a tester. Tap one to pick it up and tap it again to put it down. Each screw needs the driver that fits its head, and some gadgets mix both.
+3. Every repair follows the same nine steps, done with real hand motions:
+   - **Twist** each screw out by circling your finger around it.
+   - **Pry** the lid: hold the pry tool and drag on the case.
+   - **Scrub** the dust off the board.
+   - **Test** each part with the tester. Dead parts can look fine until you test them, and some gadgets hide one dead part next to a healthy one.
+   - **Pull** the dead part out, then **drag** the spare in from the tray.
+   - **Drag** the badge onto its spot, then press and **hold** it down.
+   - **Swipe** the lid shut.
+   - Tap each screw in the dish and **twist** it home.
+   - Press and **hold** Power.
+4. The card at the bottom says what to do, but not where. On your first gadget a ring and a fingertip show each move. After that they only appear when you pause for a few seconds, after a slip, or when you press **Hint**.
+5. Each repair earns 1 to 3 stars. One comes off for pressing Hint, and one for three or more slips (such as the wrong driver or pulling a healthy part). Nothing can break or fall off the bench, and your best stars are kept.
+6. Parts snap when they are near their own socket. **Reset parts** returns seated parts to the tray until the lid is closed. **Next gadget** opens the next one that still needs fixing.
+7. **Shop & Settings** has Mute, a gentle shake toggle, a button to show the how-to card again, and three buttons marked **Coming soon** (Remove Ads, Device pack, Skin pack). They charge nothing. This version has no ads SDK and no billing SDK.
 
 ## How to build
 
@@ -84,11 +94,12 @@ Devices do not define their own steps. They only add data.
 
 1. Copy `data/devices/lumen_pocket.json` to a new file in `data/devices/`.
 2. Set a unique `id`, `order`, `name`, one- or two-line `flavor`, and a `kind` of `handheld`, `headset`, `capture`, `mic`, `stick`, or `gamepad`. An unknown kind draws as a handheld.
-3. Pick `screws` and `grime` ids that already exist in `data/layout.json` (`s0`–`s3`, `g0`–`g2`).
-4. Add one or two `parts`. Each needs an `id`, a `name`, and a slot of `slot_a` or `slot_b`.
-5. Optional `sticker` must use `slot_sticker` only. The game will not accept any other slot, so a badge cannot be stuck in the wrong place.
-6. Colors live under `palette` as hex strings (`body`, `accent`, `screen`).
-7. Run the tests. They load every file in `data/devices/`, check that each step’s hit areas exist and do not cover each other, and play the whole repair through power-on.
+3. Pick `screws` from the eight spots in `data/layout.json` (`s0`–`s3` are the corners, `s4`/`s5` top and bottom middle, `s6`/`s7` left and right middle) and `grime` from `g0`–`g2`.
+4. Set `screw_head` to `phillips` or `torx`. To mix heads, add `screw_heads`, for example `{"s5": "torx"}`.
+5. Add one or two broken `parts`. Each needs an `id`, a `name`, and a socket of `slot_a` or `slot_b`. With one broken part, you can add a `healthy` part in the other socket, so the player has to test to find the fault.
+6. Optional `sticker` must use `slot_sticker` only. The game will not accept any other slot, so a badge cannot be stuck in the wrong place.
+7. Colors live under `palette` as hex strings (`body`, `accent`, `screen`).
+8. Run the tests. They load every file in `data/devices/`, check that each step's hit areas exist and do not cover each other or the tool rack, and play the whole repair through power-on with the right tools.
 
 The shared order is `data/action_set.json`. Hit areas and the snap distance are `data/layout.json`. Keeping new gadgets on that layout is what stops parts from becoming unreachable.
 
