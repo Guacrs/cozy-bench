@@ -1,0 +1,224 @@
+extends RefCounted
+
+## Plays every gadget start to finish with synthetic touches: twists, drags,
+## flicks, holds and scrubs sent through the repair screen's own input handler,
+## exactly as a finger would. The hint only chooses which piece to touch next;
+## the gesture itself is performed for real. A clean run must earn three stars.
+
+const Reach = preload("res://scripts/reach.gd")
+const RepairBoard = preload("res://scripts/repair_board.gd")
+
+var v
+var L: Dictionary
+var failures := 0
+var log_lines: Array = []
+
+
+func run(main: Node, devices: Array, layout: Dictionary) -> int:
+	failures = 0
+	L = layout
+	for device in devices:
+		main._open_device(device)
+		v = main.repair
+		if v.arrival.visible:
+			v._dismiss_arrival()
+		v.intro.visible = false
+		var result := _play(device)
+		var ok: bool = result == "ok" and v.session.is_complete() and v.session.slips == 0
+		_expect(ok, "touch playthrough finishes %s (%s, slips %d)" % [device["id"], result, v.session.slips])
+		_expect(v.session.stars() == 3, "touch playthrough earns three stars on %s" % device["id"])
+		v.celebrating = false
+		v.overlay.visible = false
+	_gentle_notes(main, devices)
+	return failures
+
+
+## Reaching for a later step gives a kind note and never costs a slip.
+func _gentle_notes(main: Node, devices: Array) -> void:
+	var layered: Dictionary = {}
+	for device in devices:
+		if device.get("battery", null) is Dictionary and device.get("parts", []).any(func(p): return bool(p.get("keyed", false))):
+			layered = device
+	if layered.is_empty():
+		for device in devices:
+			if device.get("battery", null) is Dictionary:
+				layered = device
+	_expect(not layered.is_empty(), "some gadget has a battery to test reassembly order with")
+	if layered.is_empty():
+		return
+	main._open_device(layered)
+	v = main.repair
+	v._dismiss_arrival()
+	v.intro.visible = false
+	var s = v.session
+	var guard := 0
+	while s.current_step() != "battery_in" and guard < 200:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	_tap(_r("shell").get_center() + Vector2(120, -60))
+	_expect(s.slips == 0 and not v.toast_text.is_empty(), "tapping the lid before the battery is back gives a gentle note (%s)" % v.toast_text)
+	_expect(not s.shell_closed, "the lid stays open until the battery is back")
+	_tap(_r("power").get_center())
+	_expect(s.slips == 0, "pressing power early costs nothing")
+
+
+func _play(device: Dictionary) -> String:
+	var s = v.session
+	var guard := 0
+	while not s.is_complete():
+		guard += 1
+		if guard > 200:
+			return "ran out of moves at %s" % s.current_step()
+		var hint: Dictionary = s.hint()
+		var target := str(hint.get("target", ""))
+		var need := str(hint.get("tool", "hand"))
+		if need != "hand" and s.tool != need:
+			_tap(_c("tools", need))
+		var before := _snapshot()
+		_touch(target, str(s.current_step()))
+		# Let any flight animation settle so the next piece is drawn where it lives.
+		_tick(0.5)
+		if _snapshot() == before:
+			return "touching %s at %s changed nothing" % [target, s.current_step()]
+	return "ok"
+
+
+func _touch(target: String, step: String) -> void:
+	var rect := _target_rect(target)
+	var c := rect.get_center()
+	if target.begins_with("screw_"):
+		var id := target.trim_prefix("screw_")
+		if step == "rescrew":
+			_tap(_c("screw_dish", id))
+		_twist(_c("screws", id))
+	elif target == "face":
+		if step == "face_off":
+			_btn(c, true)
+			_tick(0.5)
+			_drag_to(c, c + Vector2(0, -110))
+		else:
+			_drag(c, _r("face").get_center())
+	elif target == "shell":
+		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
+	elif target == "battery":
+		if step == "battery_out":
+			_drag(c, c + Vector2(110, 0))
+		else:
+			_drag(c, _r("battery").get_center())
+	elif target == "shield":
+		if step == "lift_shield":
+			_drag(c, c + Vector2(110, 0))
+		else:
+			_drag(c, _r("shield").get_center())
+	elif target.begins_with("ribbon_"):
+		if step == "unclip_ribbons":
+			_drag(c, c + Vector2(0, -60))
+		else:
+			_tap(c)
+	elif target.begins_with("grime_"):
+		_btn(c + Vector2(-30, 0), true)
+		for i in 14:
+			_move(c + Vector2(30 if i % 2 == 0 else -30, 0))
+		_btn(c, false)
+	elif target.begins_with("probe_") or target.begins_with("turn_"):
+		_tap(c)
+	elif target.begins_with("seat_"):
+		_hold(c, 0.7)
+	elif target.begins_with("broken_"):
+		var bin: Vector2 = _c("tray", "discard")
+		_drag(c, c + (bin - c).normalized() * 100)
+	elif target.begins_with("good_"):
+		var part_id := target.trim_prefix("good_")
+		_drag(c, _c("slots", v.session.part_slot(part_id)))
+	elif target.begins_with("joint_"):
+		_hold(c, 1.6)
+	elif target == "sticker":
+		var spot := _c("slots", "slot_sticker")
+		_drag(c, spot)
+		_hold(spot, 0.9)
+	elif target == "power":
+		_hold(c, 0.8)
+
+
+func _target_rect(target: String) -> Rect2:
+	for t in RepairBoard.targets_for(v.device, L, v.session):
+		if str(t["id"]) == target:
+			return t["rect"]
+	return Rect2()
+
+
+func _snapshot() -> String:
+	var s = v.session
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.tested,
+		s.broken_out, s.installed, s.loose, s.joints, s.face_out, s.face_in, s.battery_out, s.battery_in,
+		s.ribbons_open, s.ribbons_shut, s.shield_off, s.shield_back, s.sticker_on, s.powered, v.seated, v.sticker_loose])
+
+
+# ---------------------------------------------------------------- finger
+
+func _btn(pos: Vector2, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = pos
+	v._gui_input(e)
+
+
+func _move(pos: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = pos
+	v._gui_input(e)
+
+
+func _tick(seconds: float) -> void:
+	var steps := int(ceil(seconds / 0.05))
+	for i in steps:
+		v._process(0.05)
+
+
+func _tap(pos: Vector2) -> void:
+	_btn(pos, true)
+	_btn(pos, false)
+
+
+func _hold(pos: Vector2, seconds: float) -> void:
+	_btn(pos, true)
+	_tick(seconds)
+	_btn(pos, false)
+
+
+func _drag(a: Vector2, b: Vector2) -> void:
+	_btn(a, true)
+	_drag_to(a, b)
+
+
+func _drag_to(a: Vector2, b: Vector2) -> void:
+	for i in 13:
+		_move(a.lerp(b, i / 12.0))
+	_btn(b, false)
+
+
+func _twist(center: Vector2) -> void:
+	var r := 30.0
+	_btn(center + Vector2(r, 0), true)
+	for i in 20:
+		var a := i * TAU / 16.0
+		_move(center + Vector2(cos(a), sin(a)) * r)
+	_btn(center + Vector2(r, 0), false)
+
+
+func _r(key: String) -> Rect2:
+	return Reach.rect(L[key])
+
+
+func _c(group: String, key: String) -> Vector2:
+	return Reach.rect(L[group][key]).get_center()
+
+
+func _expect(ok: bool, message: String) -> void:
+	if ok:
+		print("PASS %s" % message)
+	else:
+		failures += 1
+		print("FAIL %s" % message)
+		push_error(message)
