@@ -17,6 +17,7 @@ var log_lines: Array = []
 func run(main: Node, devices: Array, layout: Dictionary) -> int:
 	failures = 0
 	L = layout
+	var index := 0
 	for device in devices:
 		main._open_device(device)
 		v = main.repair
@@ -27,10 +28,76 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		var ok: bool = result == "ok" and v.session.is_complete() and v.session.slips == 0
 		_expect(ok, "touch playthrough finishes %s (%s, slips %d)" % [device["id"], result, v.session.slips])
 		_expect(v.session.stars() == 3, "touch playthrough earns three stars on %s" % device["id"])
+		if ok:
+			_after_power(device, index)
+		index += 1
 		v.celebrating = false
 		v.overlay.visible = false
 	_gentle_notes(main, devices)
 	return failures
+
+
+## The optional polish step: the first gadget is fully polished by touch, the
+## next is finished untouched, the third leaves with Back, the rest skip.
+## Every path must land on the thank-you card.
+func _after_power(device: Dictionary, index: int) -> void:
+	var id := str(device["id"])
+	if v._celebrate_tween != null and v._celebrate_tween.is_valid():
+		v._celebrate_tween.custom_step(3.0)
+	_expect(v.offer.visible, "%s offers the optional polish after power-on" % id)
+	var progress = v.get_node("/root/Progress")
+	if index == 0:
+		var coins_before: int = progress.coins
+		v._start_polish()
+		var pv = v.polish
+		_expect(pv.visible, "the polish bench opens")
+		for i in pv.smudges.size():
+			var c: Vector2 = pv._smudge_center(i)
+			_pbtn(pv, c + Vector2(-30, 0), true)
+			for k in 16:
+				_pmove(pv, c + Vector2(30 if k % 2 == 0 else -30, 0))
+			_pbtn(pv, c, false)
+		_expect(pv.clean_amount() >= 0.99, "wiping by touch cleans every fingerprint")
+		_pbtn(pv, pv._swatch_rect(2).get_center(), true)
+		_pbtn(pv, pv._swatch_rect(2).get_center(), false)
+		var from: Vector2 = pv._sticker_rect(0).get_center()
+		var to: Vector2 = pv.body.get_center() + Vector2(120, 40)
+		_pbtn(pv, from, true)
+		for k in 9:
+			_pmove(pv, from.lerp(to, k / 8.0))
+		_pbtn(pv, to, false)
+		_expect(pv.paint == str(pv.paints[2]) and pv.stickers.size() == 1, "a paint swatch and a sticker go on by touch")
+		pv.finish()
+		_expect(pv.card.visible, "Done shows the before and after card")
+		pv._close(true)
+		var look: Dictionary = progress.look_for(id)
+		_expect(look.get("paint", "") == str(pv.paints[2]) and look.get("stickers", []).size() == 1, "the polish look is saved with the gadget")
+		_expect(progress.coins > coins_before, "a first polish pays a small coin bonus")
+	elif index == 1:
+		v._start_polish()
+		v.polish.finish()
+		_expect(not v.polish.visible, "Done with nothing changed finishes at once")
+	elif index == 2:
+		v._start_polish()
+		v.go_back()
+		_expect(not v.polish.visible, "Back leaves the polish bench without blocking")
+	else:
+		v._skip_polish()
+	_expect(v.overlay.visible and not v.offer.visible, "%s reaches the thank-you card after the polish choice" % id)
+
+
+func _pbtn(pv: Control, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = pressed
+	e.position = pos
+	pv._gui_input(e)
+
+
+func _pmove(pv: Control, pos: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = pos
+	pv._gui_input(e)
 
 
 ## Reaching for a later step gives a kind note and never costs a slip.

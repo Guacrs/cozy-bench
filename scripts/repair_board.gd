@@ -6,7 +6,7 @@ extends RefCounted
 const Reach = preload("res://scripts/reach.gd")
 const PART_SLOTS := ["slot_a", "slot_b"]
 const STICKER_SLOT := "slot_sticker"
-const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad"]
+const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
 const HEADS := ["phillips", "torx"]
 const RACK := ["phillips", "torx", "pry", "probe", "iron", "suction"]
 const FACE_STYLES := ["screen", "buttons"]
