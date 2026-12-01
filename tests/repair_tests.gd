@@ -37,10 +37,14 @@ func run() -> int:
 	_expect(steps == EXPECTED_STEPS, "shared action set is unscrew through power-on")
 	_expect(devices.size() == 6, "catalog has 6 devices, found %d" % devices.size())
 	var names := {}
+	var ids := {}
 	for device in devices:
 		var device_name := str(device.get("name", ""))
 		_expect(not names.has(device_name), "device name %s is unique" % device_name)
 		names[device_name] = true
+		var device_id := str(device.get("id", ""))
+		_expect(not ids.has(device_id), "device id %s is unique, so it has its own saved progress" % device_id)
+		ids[device_id] = true
 		_repair_device(device, layout, steps, false)
 	_repair_device(_synthetic(false), layout, steps, true)
 	_repair_device(_synthetic(true), layout, steps, true)
@@ -196,6 +200,8 @@ func _progress() -> void:
 	_expect(not loaded.is_complete("nook_pad"), "autosave does not mark every gadget repaired")
 	_expect(loaded.muted, "settings are saved with progress")
 	_expect(loaded.intro_seen, "the how-to card is only shown once")
+	_expect(not FileAccess.file_exists(path + ".tmp"), "saving leaves no temporary file behind")
+	_expect(ProjectSettings.get_setting("application/config/quit_on_go_back") == false, "Android Back steps back a screen instead of quitting")
 	store.free()
 	loaded.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

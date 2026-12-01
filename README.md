@@ -50,7 +50,31 @@ godot --headless --path . --export-debug "Android" build/cozy-bench-debug.apk
 
 The standard Android debug password is not a release secret. Do not commit a keystore.
 
-The phone build is the **Android Slim** preset: release export, arm64-v8a only, native libraries stored compressed, and a CI-built Godot template (`ci/slim_scons_flags.txt`) with 3D, Vulkan, advanced GUI, and unused modules left out. CI signs it with a throwaway test keystore that is generated in the job and not committed. The artifact name is **`cozy-bench-arm64-release-apk`**. That file is the one to sideload on a Galaxy S23 Ultra. The debug APK stays fat on purpose so the x86_64 emulator can install it.
+The phone build is the **Android Slim** preset: release export, arm64-v8a only, native libraries stored compressed, and a CI-built Godot template (`ci/slim_scons_flags.txt`) with 3D, Vulkan, advanced GUI, and unused modules left out. The artifact name is **`cozy-bench-arm64-release-apk`**. That file is the one to sideload on a Galaxy S23 Ultra. The debug APK stays fat on purpose so the x86_64 emulator can install it.
+
+Each CI run stamps the APK with a rising version code (the run number), so a newer build can install over an older one.
+
+### Keep one signing key, so updates keep your progress
+
+Android only installs an update over an app signed with the same key. Add these three repository secrets (**Settings → Secrets and variables → Actions → New repository secret**) and every release APK is signed with the same key:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the keystore file, base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | its password |
+| `ANDROID_KEYSTORE_ALIAS` | the key alias |
+
+To make a keystore:
+
+```bash
+keytool -genkeypair -alias cozybench -keyalg RSA -keysize 2048 -validity 10000 \
+  -keystore cozybench.keystore -dname "CN=Cozy Bench, O=Guacrs, C=US"
+base64 -w0 cozybench.keystore   # paste this into ANDROID_KEYSTORE_BASE64
+```
+
+Keep the keystore and password somewhere safe, and never commit them. Without the secrets, CI falls back to a throwaway key and shows a warning; that APK works, but you have to uninstall the old one (losing saved progress) before installing it.
+
+The Android **Back** button steps back one screen: it closes the how-to card, then leaves the bench, then returns to the title screen. Back on the title screen quits.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`: Godot 4.7.2 via `barichello/godot-ci:4.7.2`, the headless tests, a debug APK uploaded as **`cozy-bench-debug-apk`**, the slim arm64 release APK, then an Android emulator install of the debug APK that looks for `COZY_BENCH_READY devices=6` and fails on `FATAL EXCEPTION`.
 
