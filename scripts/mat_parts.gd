@@ -93,8 +93,12 @@ static func next_panel(session) -> Dictionary:
 	return {}
 
 
+## Pieces go back in the reverse of the order they came off: the last one off
+## is the first one back, so nothing is fitted underneath a piece already in place.
 static func next_return(session) -> Dictionary:
-	for part in list(session.device):
+	var parts: Array = list(session.device).duplicate()
+	parts.reverse()
+	for part in parts:
 		if typeof(part) != TYPE_DICTIONARY:
 			continue
 		if str(part.get("role", "")) != "panel":
