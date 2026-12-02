@@ -184,6 +184,14 @@ static func piece_home(id: String) -> Vector2:
 	return CONSOLE.get_center()
 
 
+## The two buttons sit closer together than two 72 px touch areas, so their
+## areas lean apart (each still covers its own button).
+const TOUCH_SHIFT := {
+	"button_mustard": Vector2(-12, -12),
+	"button_coral": Vector2(26, 11),
+}
+
+
 ## The touch area of a piece still in the gadget: its drawn box, at least 72 px.
 static func piece_rect(id: String) -> Rect2:
 	var size: Vector2 = SIZE.get(id, Vector2(72, 72))
@@ -192,7 +200,7 @@ static func piece_rect(id: String) -> Rect2:
 	if id == "back_cover":
 		size = Vector2(180, 120)
 	size = Vector2(maxf(size.x, 72.0), maxf(size.y, 72.0))
-	return Rect2(piece_home(id) - size * 0.5, size)
+	return Rect2(piece_home(id) + Vector2(TOUCH_SHIFT.get(id, Vector2.ZERO)) - size * 0.5, size)
 
 
 ## A part is drawn in the open front half only while it is still fitted there.
