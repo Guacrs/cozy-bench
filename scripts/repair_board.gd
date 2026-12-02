@@ -4,6 +4,7 @@ extends RefCounted
 ## The repair screen and the headless tests both go through this.
 
 const Reach = preload("res://scripts/reach.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
 const MatParts = preload("res://scripts/mat_parts.gd")
@@ -23,15 +24,24 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 			for id in device.get("screws", []):
 				var screw_id := str(id)
 				if not session.screws_out.get(screw_id, false):
-					out.append(_target("screw_%s" % screw_id, layout["screws"][screw_id]))
+					if BarleyArt.is_barley(device):
+						out.append({"id": "screw_%s" % screw_id, "rect": BarleyArt.screw_rect(screw_id)})
+					else:
+						out.append(_target("screw_%s" % screw_id, layout["screws"][screw_id]))
 		"face_off":
 			out.append(_target("face", layout["face"]))
 		"open_shell":
-			out.append(_target("shell", layout["shell"]))
+			if BarleyArt.is_barley(device):
+				out.append({"id": "shell", "rect": BarleyArt.pry_rect()})
+			else:
+				out.append(_target("shell", layout["shell"]))
 		"close_shell":
 			var back: Dictionary = MatParts.next_return(session)
 			if back.is_empty():
-				out.append(_target("shell", layout["shell"]))
+				if BarleyArt.is_barley(device):
+					out.append({"id": "shell", "rect": BarleyArt.pry_rect()})
+				else:
+					out.append(_target("shell", layout["shell"]))
 			else:
 				out.append({"id": "panel_%s" % str(back.get("id", "")), "rect": MatParts.rect_of(back)})
 		"battery_out":
@@ -132,12 +142,18 @@ static func rects_for_step(device: Dictionary, layout: Dictionary, step: String)
 	match step:
 		"unscrew", "rescrew":
 			for id in device.get("screws", []):
-				out.append(Reach.rect(layout["screws"][str(id)]))
+				if BarleyArt.is_barley(device):
+					out.append(BarleyArt.screw_rect(str(id)))
+				else:
+					out.append(Reach.rect(layout["screws"][str(id)]))
 		"face_off", "face_on":
 			if device.get("face", null) is Dictionary:
 				out.append(Reach.rect(layout["face"]))
 		"open_shell", "close_shell":
-			out.append(Reach.rect(layout["shell"]))
+			if BarleyArt.is_barley(device):
+				out.append(BarleyArt.pry_rect())
+			else:
+				out.append(Reach.rect(layout["shell"]))
 		"battery_out", "battery_in":
 			if device.get("battery", null) is Dictionary:
 				out.append(Reach.rect(layout["battery"]))
@@ -439,6 +455,9 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 		if pieces.size() < lo or pieces.size() > hi:
 			errors.append("%s should come apart into %d-%d pieces, found %d" % [id, lo, hi, pieces.size()])
 	var body := Reach.rect(layout["device_body"])
+	var barley := BarleyArt.is_barley(device)
+	if barley:
+		body = BarleyArt.CONSOLE
 	var seen := {}
 	var rects: Array = []
 	var screw_seen := {}
@@ -472,7 +491,7 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 		elif Reach.overlap_area(spot, body) > 1.0:
 			errors.append("%s mat part %s overlaps the gadget" % [id, piece_id])
 		for screw_id in ([] if modeled else screws):
-			var on_gadget := Reach.rect(layout["screws"][str(screw_id)])
+			var on_gadget := BarleyArt.screw_rect(str(screw_id)) if barley else Reach.rect(layout["screws"][str(screw_id)])
 			if Reach.overlap_area(spot, on_gadget) > 1.0:
 				errors.append("%s mat part %s overlaps a screw still on the gadget" % [id, piece_id])
 				break

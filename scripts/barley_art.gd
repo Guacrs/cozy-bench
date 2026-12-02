@@ -1,27 +1,42 @@
 extends RefCounted
 
-## Painted art for the Barley Brick. Every part uses the same scale as the
-## whole console so the proportions in the paintings hold. The screw paintings
-## are about three times life size, so they are drawn at a third of that scale.
-## Small pieces keep a 72 px hit pad that is larger than the painting.
+## Painted art for the Barley Brick. The console and the large parts share one
+## scale so the paintings keep their proportions. Buttons and the cross pad are
+## drawn a little larger on the mat, inside a 72 px hit. Screws rest in the dish.
+## The open shell is only the case: seats for the parts that come off it.
+## Scatter seed 23023. Angles are radians, each between -15 and +15 degrees.
 
 const DIR := "res://art/barley/"
-const SCALE := 0.62
-const SCREW_DRAW := 0.33
+const SCALE := 0.5
+const SCREW_DRAW := 0.46
+const BUTTON_PX := 58.0
+const DPAD_PX := 64.0
+const LAYOUT_SEED := 23023
 
-const CONSOLE := Rect2(202, 153, 321, 254)
+## Centred on the painted mat, with a clear margin and room for the ring of parts.
+const CONSOLE := Rect2(270, 370, 258.5, 204.5)
+const SHELL_PX := Vector2(517, 409)
+
+## Seats on the empty shell, in the painting's own pixels.
+const SEATS := {
+	"screen": Rect2(82, 32, 294, 198),
+	"dpad": Rect2(40, 240, 116, 128),
+	"button_coral": Rect2(328, 276, 74, 74),
+	"button_mustard": Rect2(398, 236, 76, 76),
+	"board": Rect2(168, 242, 160, 130),
+}
 
 ## Where a removed piece rests. Screws cluster in the dish.
 const ANGLES := {
-	"cartridge": -0.04,
-	"battery_door": 0.05,
-	"batteries": -1.5708,
-	"back_cover": 0.015,
-	"board": -0.02,
-	"screen": 0.02,
-	"dpad": -0.08,
-	"button_coral": 0.1,
-	"button_mustard": -0.12,
+	"cartridge": 0.1201,
+	"battery_door": 0.1161,
+	"batteries": -0.177,
+	"back_cover": -0.1133,
+	"board": -0.1274,
+	"screen": -0.1288,
+	"dpad": 0.1299,
+	"button_coral": -0.1384,
+	"button_mustard": 0.2489,
 }
 
 const FILES := {
@@ -61,11 +76,64 @@ static func has_grimy(id: String) -> bool:
 	return FILES.has(id) and str(FILES[id][1]) != ""
 
 
+static func mat_sprite_size(id: String) -> Vector2:
+	if not FILES.has(id):
+		return Vector2.ZERO
+	var tex := texture(str(FILES[id][0]))
+	if tex == null:
+		return Vector2.ZERO
+	return _native(tex, id)
+
+
 static func _native(tex: Texture2D, id: String) -> Vector2:
-	var size := Vector2(tex.get_width(), tex.get_height()) * SCALE
+	var size := Vector2(tex.get_width(), tex.get_height())
 	if id.length() == 2 and id.begins_with("s"):
-		size *= SCREW_DRAW
-	return size
+		return size * SCALE * SCREW_DRAW
+	if id == "button_coral" or id == "button_mustard":
+		return size * (BUTTON_PX / minf(size.x, size.y))
+	if id == "dpad":
+		return size * (DPAD_PX / minf(size.x, size.y))
+	return size * SCALE
+
+
+## A part is drawn on the open shell only while it is still fitted there.
+## Once it is on the mat it is not drawn on the shell, so it is never in two places.
+static func shows_part_on_shell(back_off: bool, part_off: bool, part_back: bool) -> bool:
+	if not back_off:
+		return false
+	return (not part_off) or part_back
+
+
+static func shell_is_open(session) -> bool:
+	return bool(session.panels_off.get("back_cover", false)) and not bool(session.panels_back.get("back_cover", false))
+
+
+static func screw_rect(id: String) -> Rect2:
+	var c := CONSOLE
+	var at := Vector2(c.position.x + 40.0, c.position.y + 40.0)
+	match id:
+		"s0":
+			at = Vector2(307, 400)
+		"s1":
+			at = Vector2(478, 397)
+		"s2":
+			at = Vector2(322, 563)
+		"s3":
+			at = Vector2(493, 535)
+	return Rect2(at - Vector2(38, 38), Vector2(76, 76))
+
+
+static func pry_rect() -> Rect2:
+	var size := Vector2(180, 120)
+	return Rect2(CONSOLE.get_center() - size * 0.5, size)
+
+
+static func seat_rect(id: String) -> Rect2:
+	var seat: Rect2 = SEATS[id]
+	var shell := CONSOLE
+	var pos := shell.position + seat.position / SHELL_PX * shell.size
+	var size := seat.size / SHELL_PX * shell.size
+	return Rect2(pos, size)
 
 
 static func draw_bench(ci: CanvasItem) -> void:
@@ -76,30 +144,50 @@ static func draw_bench(ci: CanvasItem) -> void:
 
 
 static func draw_console(ci: CanvasItem, session) -> void:
-	var back_off: bool = bool(session.panels_off.get("back_cover", false)) and not bool(session.panels_back.get("back_cover", false))
+	var back_off := shell_is_open(session)
 	var file := "part_open_body.png" if back_off else "barley_whole.png"
 	var tex := texture(file)
 	if tex == null:
 		return
-	var size := Vector2(tex.get_width(), tex.get_height()) * SCALE
-	var rect := Rect2(CONSOLE.get_center() - size * 0.5, size)
+	var rect := CONSOLE
 	_shadow(ci, rect, 18)
 	ci.draw_texture_rect(tex, rect, false)
+	if not back_off:
+		return
+	var fixed := board_fixed(session)
+	for id in ["board", "screen", "dpad", "button_coral", "button_mustard"]:
+		var off: bool = bool(session.panels_off.get(id, false))
+		var back: bool = bool(session.panels_back.get(id, false))
+		if not shows_part_on_shell(true, off, back):
+			continue
+		_draw_fitted(ci, id, seat_rect(id), false, fixed)
 
 
-## Screws still in the shell, sitting on the shared twist spots.
-static func draw_fixed_screws(ci: CanvasItem, device: Dictionary, session, layout: Dictionary) -> void:
+static func _draw_fitted(ci: CanvasItem, id: String, box: Rect2, dirty: bool, fixed: bool) -> void:
+	if not FILES.has(id):
+		return
+	var which := 0
+	if id == "board":
+		which = 0 if fixed else 1
+	elif dirty and has_grimy(id):
+		which = 1
+	var tex := texture(str(FILES[id][which]))
+	if tex == null:
+		return
+	var fitted := _fit(tex, box)
+	_shadow(ci, fitted, 6)
+	ci.draw_texture_rect(tex, fitted, false)
+
+
+## Screws still in the shell, on the painted corner bosses.
+static func draw_fixed_screws(ci: CanvasItem, device: Dictionary, session, _layout: Dictionary) -> void:
 	for raw in device.get("screws", []):
 		var id := str(raw)
 		var out: bool = bool(session.screws_out.get(id, false))
 		var back: bool = bool(session.screws_in.get(id, false))
 		if out and not back:
 			continue
-		var spot: Rect2 = Rect2()
-		if layout.has("screws") and layout["screws"].has(id):
-			var raw_spot = layout["screws"][id]
-			spot = Rect2(float(raw_spot["x"]), float(raw_spot["y"]), float(raw_spot["w"]), float(raw_spot["h"]))
-		draw_id(ci, id, spot.get_center(), 0.0)
+		draw_id(ci, id, screw_rect(id).get_center(), 0.0)
 
 
 static func draw_id(ci: CanvasItem, id: String, center: Vector2, angle: float, dirty: bool = false, board_fixed: bool = false) -> void:
@@ -158,7 +246,7 @@ static func draw_parked(ci: CanvasItem, device: Dictionary, session, flyers: Dic
 			var spot: Rect2 = MatParts.rect_of(part)
 			dish = spot if dish.size == Vector2.ZERO else dish.merge(spot)
 	if any_screw:
-		dish = dish.grow(16)
+		dish = dish.grow(12)
 		var dish_tex := texture("screw_dish.png")
 		if dish_tex != null:
 			_shadow(ci, dish, 12)

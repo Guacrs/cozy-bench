@@ -345,7 +345,7 @@ func _press(point: Vector2) -> void:
 	# Screws: seated ones twist in place; ones in the dish are tapped to seat them first.
 	if step == "rescrew":
 		for id in seated.keys():
-			if not session.screws_in.get(id, false) and Reach.rect(layout["screws"][id]).has_point(point):
+			if not session.screws_in.get(id, false) and _screw_hit(id).has_point(point):
 				_begin_twist(id)
 				return
 	# A loose badge waits on its spot to be pressed down.
@@ -566,9 +566,9 @@ func _release() -> void:
 				_slip("The shield sits back over the board.")
 		elif id.begins_with("panel_"):
 			var panel_id := id.trim_prefix("panel_")
-			if _near_rect(drop, Reach.rect(layout["device_body"]), 80.0) and session.return_panel(panel_id):
+			if _near_rect(drop, _gadget_rect(), 110.0 if BarleyArt.is_barley(device) else 80.0) and session.return_panel(panel_id):
 				_progress_made()
-				_juice(Reach.rect(layout["device_body"]).get_center(), "snap")
+				_juice(_gadget_rect().get_center(), "snap")
 			else:
 				_slip("Drop it back on the gadget.")
 		elif id.begins_with("good_"):
@@ -763,7 +763,19 @@ func _begin_twist(id: String) -> void:
 
 ## Where a screw sits on screen. The 3D bench overrides this.
 func _twist_center(id: String) -> Vector2:
-	return Reach.rect(layout["screws"][id]).get_center()
+	return _screw_hit(id).get_center()
+
+
+func _screw_hit(id: String) -> Rect2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.screw_rect(id)
+	return Reach.rect(layout["screws"][id])
+
+
+func _gadget_rect() -> Rect2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.CONSOLE
+	return Reach.rect(layout["device_body"])
 
 
 ## Lefty-loosey, righty-tighty: on screen, counterclockwise loosens and
@@ -819,7 +831,7 @@ func _seat_screw(id: String) -> void:
 	if seated.has(id):
 		return
 	seated[id] = true
-	_fly("screw_%s" % id, _screw_park(id), Reach.rect(layout["screws"][id]).get_center())
+	_fly("screw_%s" % id, _screw_park(id), _screw_hit(id).get_center())
 	audio.play("tick")
 	_progress_made()
 
@@ -931,6 +943,8 @@ func _fly(id: String, from: Vector2, to: Vector2) -> void:
 
 
 func _remove_origin() -> Vector2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.CONSOLE.get_center()
 	return Reach.rect(layout["shell"]).get_center()
 
 
@@ -995,7 +1009,7 @@ func _celebrate() -> void:
 	earned_coins = 0
 	if progress != null:
 		earned_coins = progress.finish_repair(str(device.get("id", "")), earned_stars, _shop())
-	var body: Rect2 = Reach.rect(layout["device_body"])
+	var body: Rect2 = _gadget_rect()
 	audio.play("power")
 	confetti.position = body.get_center() + Vector2(0, -40)
 	confetti.restart()
@@ -1279,7 +1293,7 @@ func _draw() -> void:
 		BarleyArt.draw_parked(self, device, session, flyers)
 	else:
 		_draw_organizer()
-	var body: Rect2 = Reach.rect(layout["device_body"])
+	var body: Rect2 = _gadget_rect()
 	var opened: bool = session.shell_open and not session.shell_closed
 	if session.powered:
 		Paint.glow(self, body.get_center(), 420, Color(1.0, 0.86, 0.5, 0.35 * minf(1.0, (_now() - power_time) * 2.0)))
@@ -2097,7 +2111,7 @@ func _draw_guide() -> void:
 	if step == "rescrew":
 		var sid := target_id.trim_prefix("screw_")
 		if seated.has(sid):
-			_draw_twist_guide(Reach.rect(layout["screws"][sid]).get_center())
+			_draw_twist_guide(_screw_hit(sid).get_center())
 			return
 	var rect := Rect2()
 	var found := false

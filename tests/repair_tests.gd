@@ -11,6 +11,8 @@ const Bench3D = preload("res://scripts/bench3d.gd")
 const View3D = preload("res://scripts/repair_view_3d.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 const EXPECTED_STEPS := [
 	"unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield",
@@ -63,6 +65,7 @@ func run() -> int:
 	_days_and_shop(devices)
 	_bench3d(devices, steps)
 	_clean_and_trace(devices, steps)
+	_barley_scatter(devices)
 	if failures == 0:
 		print("REPAIR CHECKS PASSED")
 	else:
@@ -751,3 +754,101 @@ func _made_up_pieces(devices: Array) -> void:
 		var ghost: Dictionary = device.duplicate(true)
 		ghost["clean_parts"].append({"id": "shell_l", "name": "Left Shell", "tool": "sponge", "shape": "shell", "clean": "e07a5f"})
 		_expect(not RepairBoard.validate(ghost, layout).is_empty(), "the validator rejects cleaning a piece that never comes off")
+
+
+## The Barley Brick's parts land in one seeded ring: on the painted mat, clear of
+## the console and of each other, with the screws in the bottom-right dish.
+## The open shell is empty, so a removed part is only visible on the mat.
+func _barley_scatter(devices: Array) -> void:
+	var device: Dictionary = {}
+	for entry in devices:
+		if str(entry.get("id", "")) == "barley_brick":
+			device = entry
+	_expect(not device.is_empty(), "the barley brick is in the catalog")
+	if device.is_empty():
+		return
+	var bench := Image.new()
+	_expect(bench.load("res://art/barley/bench_bg.png") == OK, "the painted bench loads for the mat check")
+	var shell := Image.new()
+	_expect(shell.load("res://art/barley/part_open_body.png") == OK, "the open shell painting loads")
+	_expect(_mostly_mat(bench, BarleyArt.CONSOLE.grow(12)), "the console sits fully on the mat with margin around it")
+	var spots: Array = []
+	var dish := Rect2()
+	for part in device.get("mat_parts", []):
+		var pid := str(part.get("id", ""))
+		var spot := MatParts.rect_of(part)
+		_expect(MatParts.MAT.encloses(spot), "barley %s stays inside the mat" % pid)
+		_expect(Reach.big_enough(spot, 72), "barley %s stays at least 72 px" % pid)
+		_expect(_mostly_mat(bench, spot), "barley %s lands on the painted mat" % pid)
+		_expect(Reach.overlap_area(spot, BarleyArt.CONSOLE) <= 1.0, "barley %s does not touch the console" % pid)
+		for screw_id in device.get("screws", []):
+			_expect(Reach.overlap_area(spot, BarleyArt.screw_rect(str(screw_id))) <= 1.0, "barley %s clears the screw still on the shell" % pid)
+		if str(part.get("role", "")) != "screw":
+			var ang := float(BarleyArt.ANGLES.get(pid, 99.0))
+			_expect(absf(ang) <= deg_to_rad(15.5), "barley %s is tilted within 15 degrees" % pid)
+		else:
+			_expect(spot.position.x >= 460.0 and spot.position.y >= 660.0, "barley screw %s sits in the bottom-right dish" % pid)
+			dish = spot if dish.size == Vector2.ZERO else dish.merge(spot)
+		for other in spots:
+			_expect(Reach.overlap_area(spot, other) <= 1.0, "barley %s does not overlap another part" % pid)
+		spots.append(spot)
+	_expect(dish.size.x < 200.0 and dish.size.y < 200.0 and dish.get_center().x > 500.0, "the four screws share one small dish at the bottom right")
+	for id in ["button_coral", "button_mustard"]:
+		var size := BarleyArt.mat_sprite_size(id)
+		_expect(minf(size.x, size.y) >= 56.0, "barley %s draws at least 56 px on the mat" % id)
+	_expect(not BarleyArt.shows_part_on_shell(false, false, false), "the closed console does not also draw the loose face parts")
+	_expect(BarleyArt.shows_part_on_shell(true, false, false), "a part still fitted is drawn in the open shell")
+	_expect(not BarleyArt.shows_part_on_shell(true, true, false), "a part on the mat is not also drawn in the shell")
+	_expect(BarleyArt.shows_part_on_shell(true, true, true), "a part put back shows in the shell again")
+	_expect(_seat_is_empty(shell, Vector2(229, 131)), "the open shell has no screen painted in")
+	_expect(_seat_is_empty(shell, Vector2(110, 310)), "the open shell has no cross pad painted in")
+	_expect(_seat_is_empty(shell, Vector2(350, 300)), "the open shell has no coral button painted in")
+	_expect(_seat_is_empty(shell, Vector2(420, 260)), "the open shell has no mustard button painted in")
+	_expect(_seat_is_empty(shell, Vector2(248, 307)), "the open shell has no board painted in")
+
+
+func _mostly_mat(bench: Image, spot: Rect2) -> bool:
+	var hit := 0
+	var tot := 0
+	var y := int(spot.position.y)
+	while y < int(spot.end.y):
+		var x := int(spot.position.x)
+		while x < int(spot.end.x):
+			tot += 1
+			if _pixel_is_mat(bench.get_pixel(clampi(x, 0, bench.get_width() - 1), clampi(y, 0, bench.get_height() - 1))):
+				hit += 1
+			x += 8
+		y += 8
+	return tot > 0 and float(hit) / float(tot) >= 0.9
+
+
+func _pixel_is_mat(c: Color) -> bool:
+	var r := float(c.r8)
+	var g := float(c.g8)
+	var b := float(c.b8)
+	if r > g + 18.0 and r > 90.0:
+		return false
+	if g < 48.0 or r > 165.0:
+		return false
+	if g + 10.0 < r:
+		return false
+	if b > g + 18.0:
+		return false
+	return true
+
+
+## A seat filled with case plastic, not a part: cream, and not a button colour.
+func _seat_is_empty(shell: Image, at: Vector2) -> bool:
+	var c := shell.get_pixel(int(at.x), int(at.y))
+	if c.a8 < 200:
+		return false
+	var r := float(c.r8)
+	var g := float(c.g8)
+	var b := float(c.b8)
+	if r < 150.0 or g < 120.0 or b < 80.0:
+		return false
+	if r > g + 40.0 and b < 110.0:
+		return false
+	if g > r + 15.0:
+		return false
+	return true
