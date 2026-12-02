@@ -45,8 +45,8 @@ static func is_walter(owner: Dictionary) -> bool:
 static func draw_scene(ci: CanvasItem, r: Rect2, device: Dictionary, t: float) -> void:
 	var owner := owner_of(device)
 	if is_walter(owner):
-		draw_walter(ci, r, t, true)
-		draw_name_tag(ci, Vector2(r.get_center().x, r.end.y - 6), str(owner.get("name", "Walter")))
+		var art = load("res://scripts/barley_art.gd")
+		art.draw_portrait(ci, r, true)
 		return
 	var scene: Dictionary = owner.get("scene", {}) if owner.get("scene", {}) is Dictionary else {}
 	var place := str(scene.get("place", "room"))

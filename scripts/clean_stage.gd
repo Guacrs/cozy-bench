@@ -6,6 +6,7 @@ extends RefCounted
 ## repaints a few hundred pixels per stamp.
 
 const Paint = preload("res://scripts/paint.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
 const MatParts = preload("res://scripts/mat_parts.gd")
 
 const MASK := 80
@@ -289,6 +290,7 @@ func _push_tex() -> void:
 		mask_tex = ImageTexture.create_from_image(mask)
 	else:
 		mask_tex.update(mask)
+	BarleyArt.prepare_wipe(shown_id, mask)
 
 
 ## Grime as a layer of blotchy brown: big soft patches, smaller specks, and a
@@ -321,6 +323,7 @@ func _fresh_mask(session) -> void:
 				solid += 1
 	mask_tex = ImageTexture.create_from_image(mask)
 	coverage = 0.0
+	BarleyArt.prepare_wipe(shown_id, mask)
 
 
 ## How much of a mask pixel lies inside the piece (2x2 samples), so the grime
@@ -387,7 +390,11 @@ func _draw_overview(canvas: CanvasItem, session) -> void:
 func _draw_piece(canvas: CanvasItem, part: Dictionary, rect: Rect2, dirty: bool) -> void:
 	if part.is_empty() or rect.size.x < 8.0:
 		return
-	var art := {"id": str(part.get("id", "")), "shape": str(part.get("shape", "panel")), "color": str(part.get("clean", "e7d3b0"))}
+	var piece_id := str(part.get("id", ""))
+	if dirty and BarleyArt.has_grimy(piece_id) and phase == "closeup":
+		BarleyArt.draw_wipe(canvas, piece_id, rect)
+		return
+	var art := {"id": piece_id, "shape": str(part.get("shape", "panel")), "color": str(part.get("clean", "e7d3b0"))}
 	MatParts.draw_part(canvas, rect, art, 1.0)
 	if dirty and mask_tex != null and phase == "closeup":
 		canvas.draw_texture_rect(mask_tex, rect, false)

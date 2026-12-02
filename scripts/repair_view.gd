@@ -13,6 +13,7 @@ const StoryScene = preload("res://scripts/story_scene.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const PolishView = preload("res://scripts/polish_view.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
 const MatParts = preload("res://scripts/mat_parts.gd")
 
@@ -1007,7 +1008,9 @@ func _celebrate() -> void:
 	if not owner.is_empty():
 		thanks_label.text = "\"%s\"\n— %s" % [str(owner.get("thanks", "")), str(owner.get("name", ""))]
 		if StoryScene.is_walter(owner):
-			story.custom_minimum_size = Vector2(560, 320)
+			story.custom_minimum_size = Vector2(240, 312)
+			thanks_label.custom_minimum_size = Vector2(280, 0)
+			_painted_card(overlay)
 	overlay_sub.text = _result_text()
 	star_row.set_meta("stars", earned_stars)
 	star_row.queue_redraw()
@@ -1259,23 +1262,37 @@ func _guide_on() -> bool:
 func _draw() -> void:
 	if session == null or layout.is_empty():
 		return
-	_draw_room()
+	var painted := BarleyArt.is_barley(device)
+	if painted:
+		BarleyArt.draw_bench(self)
+	else:
+		_draw_room()
+	set_meta("barley_shake", shake_offset)
 	draw_set_transform(shake_offset, 0.0, Vector2.ONE)
-	_draw_mat()
+	if painted:
+		BarleyArt.draw_console(self, session)
+		BarleyArt.draw_fixed_screws(self, device, session, layout)
+	else:
+		_draw_mat()
 	_draw_rack()
-	_draw_organizer()
+	if painted:
+		BarleyArt.draw_parked(self, device, session, flyers)
+	else:
+		_draw_organizer()
 	var body: Rect2 = Reach.rect(layout["device_body"])
 	var opened: bool = session.shell_open and not session.shell_closed
 	if session.powered:
 		Paint.glow(self, body.get_center(), 420, Color(1.0, 0.86, 0.5, 0.35 * minf(1.0, (_now() - power_time) * 2.0)))
-	DeviceArt.draw(self, device, body, opened, session.powered, anim_t)
+	if not painted:
+		DeviceArt.draw(self, device, body, opened, session.powered, anim_t)
 	if not opened and session.has_face():
 		_draw_face_on_case()
 	if gesture == "pry":
 		_draw_pry_gap(body)
-	if opened:
+	if opened and not painted:
 		_draw_interior()
-	_draw_screws()
+	if not painted:
+		_draw_screws()
 	_draw_tray_tokens()
 	_draw_power()
 	_draw_flyers()
@@ -1294,7 +1311,10 @@ func _draw() -> void:
 			_draw_face(lifted, "new")
 		elif gesture_id.begins_with("panel_"):
 			var carried: Dictionary = MatParts.by_id(device, gesture_id.trim_prefix("panel_"))
-			MatParts.draw_part(self, lifted.grow(-8), carried, 1.0)
+			if painted:
+				BarleyArt.draw_id(self, str(carried.get("id", "")), lifted.get_center(), 0.0, BarleyArt.piece_dirty(session, str(carried.get("id", ""))), BarleyArt.board_fixed(session))
+			else:
+				MatParts.draw_part(self, lifted.grow(-8), carried, 1.0)
 		else:
 			_draw_chip(lifted.grow(-12), _drag_label(), "new")
 	elif gesture == "scrub":
@@ -1307,7 +1327,8 @@ func _draw() -> void:
 	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	Paint.vignette(self, Rect2(Vector2.ZERO, size), 0.38)
+	if not painted:
+		Paint.vignette(self, Rect2(Vector2.ZERO, size), 0.38)
 
 
 func _draw_room() -> void:
@@ -2033,13 +2054,19 @@ func _draw_flyers() -> void:
 		var to: Vector2 = f["to"]
 		var p := from.lerp(to, e) + Vector2(0, -sin(k * PI) * 90.0)
 		if str(id).begins_with("screw_"):
-			Paint.screw(self, p, 20, k * 8.0, session.screw_head(str(id).trim_prefix("screw_")))
+			if BarleyArt.is_barley(device):
+				BarleyArt.draw_id(self, str(id).trim_prefix("screw_"), p, k * 4.0)
+			else:
+				Paint.screw(self, p, 20, k * 8.0, session.screw_head(str(id).trim_prefix("screw_")))
 		elif str(id) == "battery":
 			_draw_battery(Rect2(p - Vector2(70, 34), Vector2(140, 68)))
 		elif str(id) == "shield":
 			_draw_shield(Rect2(p - Vector2(100, 70), Vector2(200, 140)))
 		elif str(id) == "face":
 			_draw_face(Rect2(p - Vector2(90, 60), Vector2(180, 120)), "cracked")
+		elif str(id).begins_with("piece_") and BarleyArt.is_barley(device):
+			var pid := str(id).trim_prefix("piece_")
+			BarleyArt.draw_id(self, pid, p, float(BarleyArt.ANGLES.get(pid, 0.0)) + k * 0.4, BarleyArt.piece_dirty(session, pid), BarleyArt.board_fixed(session))
 		elif str(id).begins_with("piece_"):
 			var flying: Dictionary = MatParts.by_id(device, str(id).trim_prefix("piece_"))
 			var spot := MatParts.rect_of(flying)
@@ -2224,6 +2251,9 @@ func _draw_card() -> void:
 ## The sticky note: gadget name, which part of the job you're on, and a
 ## counter with a little progress bar, like a jotted checklist.
 func _draw_note() -> void:
+	if BarleyArt.is_barley(device):
+		_draw_painted_note()
+		return
 	var r := NOTE
 	var pivot := r.get_center()
 	draw_set_transform(pivot, -0.05, Vector2.ONE)
@@ -2233,7 +2263,6 @@ func _draw_note() -> void:
 	Paint.wash(self, local, Color(0.72, 0.5, 0.2, 0.12), 8, 3)
 	Paint.paper_grain(self, local, 12, 18)
 	Paint.round_outline(self, local, 4, INK_LINE, 2.2, 2.0)
-	# A torn top edge, drawn as a short wavy stroke.
 	draw_line(local.position + Vector2(8, 2), local.position + Vector2(local.size.x - 8, 5), Color("e7d3a4"), 4.0)
 	var phase := _phase()
 	Paint.text_left(self, local.position + Vector2(16, 42), str(device.get("name", "")), 20, INK, local.size.x - 28, true)
@@ -2241,6 +2270,28 @@ func _draw_note() -> void:
 	Paint.text_left(self, local.position + Vector2(16, 72), counter, 18, Color("6b3a28"), local.size.x - 28, true)
 	draw_line(local.position + Vector2(16, 80), local.position + Vector2(16 + minf(120.0, local.size.x * 0.45), 82), INK_LINE, 1.6)
 	var bar := Rect2(local.position + Vector2(16, 90), Vector2(local.size.x - 32, 12))
+	Paint.round_rect(self, bar, 6, Color("e6d2a4"), Color("d8c08a"))
+	var k := 1.0 if int(phase["total"]) == 0 else float(phase["done"]) / float(phase["total"])
+	if k > 0.0:
+		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(12.0, bar.size.x * k), bar.size.y)), 6, MOSS.lightened(0.12), MOSS)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The painted note keeps its own shape, up in the corner clear of Back and Hint.
+func _draw_painted_note() -> void:
+	# Above the top-right screw, so the note never covers a twist spot or the trace title.
+	var paper := Rect2(552, 6, 156, 122)
+	var pivot := paper.get_center()
+	draw_set_transform(pivot, -0.04, Vector2.ONE)
+	var local := Rect2(-paper.size * 0.5, paper.size)
+	var note := BarleyArt.texture("ui_sticky_note.png")
+	if note != null:
+		draw_texture_rect(note, local, false)
+	var phase := _phase()
+	Paint.text_left(self, local.position + Vector2(14, 22), str(device.get("name", "")), 16, INK, local.size.x - 26, true)
+	var counter := "%s  %d/%d" % [phase["name"], phase["done"], phase["total"]] if int(phase["total"]) > 0 else str(phase["name"])
+	Paint.text_left(self, local.position + Vector2(14, 48), counter, 14, Color("6b3a28"), local.size.x - 26, true)
+	var bar := Rect2(local.position + Vector2(14, 78), Vector2(local.size.x - 28, 10))
 	Paint.round_rect(self, bar, 6, Color("e6d2a4"), Color("d8c08a"))
 	var k := 1.0 if int(phase["total"]) == 0 else float(phase["done"]) / float(phase["total"])
 	if k > 0.0:
@@ -2419,6 +2470,8 @@ func _card_shell() -> Array:
 	style.content_margin_bottom = 30
 	card.add_theme_stylebox_override("panel", style)
 	card.draw.connect(func() -> void:
+		if card.has_meta("painted"):
+			return
 		var paper := Rect2(Vector2.ZERO, card.size)
 		Paint.paper_grain(card, paper, 5, 36)
 		Paint.wash(card, paper, Color(0.72, 0.55, 0.32, 0.06), 3, 4)
@@ -2564,8 +2617,7 @@ func _build_arrival() -> void:
 		var r := Rect2(Vector2.ZERO, arrival_portrait.size)
 		var owner := StoryScene.owner_of(device)
 		if StoryScene.is_walter(owner):
-			StoryScene.draw_walter(arrival_portrait, r, anim_t, false)
-			StoryScene.draw_name_tag(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 8), str(owner.get("name", "Walter")))
+			BarleyArt.draw_portrait(arrival_portrait, r, false)
 		else:
 			Paint.round_rect(arrival_portrait, r, 20, Color("f2cc8f"), Color("e2bd87"))
 			var color := Color.html(str(owner.get("color", "c9869a")))
@@ -2619,11 +2671,56 @@ func _build_arrival() -> void:
 	box.add_child(go)
 
 
+## Walter's portrait sits beside his note so the painted card stays wide.
+func _row_walter(portrait: Control, text_col: Node) -> void:
+	var top := portrait.get_parent()
+	if top == null or text_col == null or text_col.get_parent() != top:
+		return
+	if top.get_child_count() > 0 and top.get_child(0) is HBoxContainer:
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.remove_child(portrait)
+	top.remove_child(text_col)
+	if text_col is Control:
+		text_col.custom_minimum_size = Vector2(280, 0)
+		text_col.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(portrait)
+	row.add_child(text_col)
+	top.add_child(row)
+	top.move_child(row, 0)
+
+
+func _painted_card(root: Control) -> void:
+	if root.get_child_count() < 2:
+		return
+	var center := root.get_child(1)
+	if center.get_child_count() < 1:
+		return
+	var card := center.get_child(0)
+	var tex := BarleyArt.texture("ui_dialogue_card.png")
+	if tex == null:
+		return
+	var style := StyleBoxTexture.new()
+	style.texture = tex
+	# The leaf and the heart sit in the corners, so those stay unstretched.
+	style.set_texture_margin_all(88)
+	style.set_content_margin_all(20)
+	card.add_theme_stylebox_override("panel", style)
+	card.set_meta("painted", true)
+
+
 func _fill_arrival(owner: Dictionary) -> void:
 	var walter := StoryScene.is_walter(owner)
-	arrival_title.visible = not walter
-	arrival_title.text = "" if walter else "A note from %s" % str(owner.get("name", "a friend"))
-	arrival_portrait.custom_minimum_size = Vector2(560, 360) if walter else Vector2(150, 190)
+	arrival_title.visible = true
+	arrival_title.text = str(owner.get("name", "Walter")) if walter else "A note from %s" % str(owner.get("name", "a friend"))
+	arrival_portrait.custom_minimum_size = Vector2(220, 286) if walter else Vector2(150, 190)
+	if walter:
+		arrival_note.custom_minimum_size = Vector2(280, 0)
+		arrival_problem.custom_minimum_size = Vector2(250, 0)
+		_painted_card(arrival)
+		_row_walter(arrival_portrait, arrival_title.get_parent())
 	arrival_note.text = str(owner.get("note", ""))
 	arrival_problem.text = "What's wrong: \"%s\"" % str(owner.get("problem", ""))
 	arrival_portrait.queue_redraw()

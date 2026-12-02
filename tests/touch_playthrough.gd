@@ -9,6 +9,7 @@ const Reach = preload("res://scripts/reach.gd")
 const RepairBoard = preload("res://scripts/repair_board.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 var v
 var L: Dictionary
@@ -184,7 +185,11 @@ func _touch(target: String, step: String) -> void:
 	if target.begins_with("screw_"):
 		var id := target.trim_prefix("screw_")
 		if step == "rescrew":
-			_tap(_c("screw_dish", id))
+			# The screw rests on its own mat spot, which a painted gadget may
+			# move off the shared dish layout.
+			var parked: Dictionary = MatParts.find(v.device, "screw", id)
+			var spot := MatParts.rect_of(parked) if not parked.is_empty() else Reach.rect(L["screw_dish"][id])
+			_tap(spot.get_center())
 		_twist(_c("screws", id), step == "unscrew")
 	elif target == "face":
 		if step == "face_off":

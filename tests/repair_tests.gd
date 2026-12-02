@@ -539,7 +539,7 @@ func _days_and_shop(devices: Array) -> void:
 func _bench3d(devices: Array, steps: Array) -> void:
 	_expect(_compiles("res://scripts/repair_view_3d.gd"), "3D repair view compiles")
 	_expect(_compiles("res://scripts/gadget_model.gd"), "3D gadget model compiles")
-	_expect(Bench3D.has_model(devices[0]), "the tutorial gadget is a 3D model")
+	_expect(str(devices[0].get("id", "")) == "barley_brick" and not Bench3D.has_model(devices[0]), "the tutorial gadget is the painted Barley Brick")
 	var view = load("res://scripts/repair_view.gd")
 	_expect(view.twist_gain("unscrew", -0.5) > 0.0 and view.twist_gain("unscrew", 0.5) < 0.0, "screws loosen counterclockwise (lefty-loosey)")
 	_expect(view.twist_gain("rescrew", 0.5) > 0.0 and view.twist_gain("rescrew", -0.5) < 0.0, "screws tighten clockwise (righty-tighty)")
@@ -582,10 +582,20 @@ func _bench3d(devices: Array, steps: Array) -> void:
 		var seen := Bench3D.targets(device, opened, back, {})
 		_expect(not seen.is_empty() and seen.all(func(t): return t["visible"]), "%s dust shows from the back once the cover is off" % label)
 		_expect(Bench3D.hit(seen, seen[0]["center"]).get("id", "") == seen[0]["id"], "%s dust can be touched where it is drawn" % label)
-	_expect(modeled >= 1, "at least one gadget has a 3D model")
+	_expect(modeled == 0, "the shipped gadgets are flat; the 3D bench is checked with a fixture")
+	var fixture = DataBank.read_json("res://tests/fixture_model.json")
+	_expect(fixture is Dictionary and Bench3D.has_model(fixture), "a modeled fixture still exercises the 3D bench")
+	if fixture is Dictionary:
+		var ferr := Bench3D.validate(fixture, steps)
+		for err in ferr:
+			_expect(false, "fixture 3D model: %s" % err)
+		_expect(ferr.is_empty(), "the 3D validator still accepts a sound model")
+		devices = devices.duplicate()
+		devices.append(fixture)
 
-	# The validator catches broken models.
-	var base: Dictionary = devices[0].duplicate(true)
+	# The validator catches broken models. The painted tutorial has no mesh,
+	# so these cases use the fixture.
+	var base: Dictionary = fixture if fixture is Dictionary else {}
 	var bad := base.duplicate(true)
 	bad["model"]["screws"]["s0"]["at"] = [3.0, 0.0]
 	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects a screw off the edge")
@@ -722,6 +732,10 @@ func _expect(ok: bool, message: String) -> bool:
 ## the mat, or one placed under the 3D gadget, is caught by the validator.
 func _made_up_pieces(devices: Array) -> void:
 	var layout := DataBank.load_layout()
+	var fixture = DataBank.read_json("res://tests/fixture_model.json")
+	if fixture is Dictionary:
+		devices = devices.duplicate()
+		devices.append(fixture)
 	for device in devices:
 		if not (device.get("model", null) is Dictionary):
 			continue

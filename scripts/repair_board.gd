@@ -407,8 +407,9 @@ static func _check_layers(errors: PackedStringArray, device: Dictionary, layout:
 
 
 ## Pieces laid out around the gadget. Small gadgets (under 6 screws) come apart
-## into 6-8 pieces; bigger ones into 12-16. Every spot stays on the mat, big
-## enough to drag back, and clear of the gadget and of the other spots.
+## into 6-8 pieces, or up to 16 when the face is several painted buttons.
+## Bigger ones come apart into 12-16. Every spot stays on the mat, big enough
+## to drag back, and clear of the gadget and of the other spots.
 static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layout: Dictionary, min_side: float, id: String) -> void:
 	if id.begins_with("spark_"):
 		return
@@ -425,9 +426,16 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 			if part is Dictionary and str(part.get("role", "")) != "screw" and not MODEL_PIECES.has(str(part.get("model_piece", ""))):
 				errors.append("%s mat part %s is not a piece its 3D model can take off" % [id, str(part.get("id", ""))])
 	else:
+		# A small gadget stays between 6 and 8 pieces. When its face is several
+		# separate paintings (a pad and two buttons), those count too, and the
+		# ceiling rises to the same 16 a big gadget already uses.
 		var big := screws.size() >= 6
+		var buttons := 0
+		for part in pieces:
+			if part is Dictionary and str(part.get("shape", "")) == "button":
+				buttons += 1
 		var lo := 12 if big else 6
-		var hi := 16 if big else 8
+		var hi := 16 if big or buttons >= 3 else 8
 		if pieces.size() < lo or pieces.size() > hi:
 			errors.append("%s should come apart into %d-%d pieces, found %d" % [id, lo, hi, pieces.size()])
 	var body := Reach.rect(layout["device_body"])
