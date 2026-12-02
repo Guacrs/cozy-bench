@@ -61,6 +61,7 @@ func _ready() -> void:
 	var bench := BarleyArt.texture("bench_bg.png")
 	print("COZY_BENCH_ART %d" % (0 if bench == null else bench.get_width()))
 	print("COZY_BENCH_USER %s" % OS.get_user_data_dir())
+	_emulator_framebuffer()
 	print("COZY_BENCH_READY devices=%d" % Catalog.devices.size())
 	_show_menu()
 	capture_run = CaptureRun.new()
@@ -72,6 +73,20 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if capture_run != null and capture_run.active:
 		capture_run.tick()
+
+
+## The CI emulator's SwiftShader claims GLES3 but drops RGB10_A2 frames, so
+## adb screencap shows only the clear color. A transparent viewport uses RGBA8,
+## which that emulator actually presents. Phones keep the normal framebuffer.
+func _emulator_framebuffer() -> void:
+	var info := RenderingServer.get_video_adapter_name()
+	var driver := OS.get_video_adapter_driver_info()
+	for part in driver:
+		info += " " + str(part)
+	print("COZY_BENCH_GL %s" % info)
+	if info.findn("swiftshader") >= 0 or info.findn("llvmpipe") >= 0:
+		get_viewport().transparent_bg = true
+		print("COZY_BENCH_FB rgba8")
 
 
 ## Android Back (and Esc on a desktop) steps back one screen; only the title screen quits.

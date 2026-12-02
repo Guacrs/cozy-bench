@@ -58,7 +58,9 @@ shot() {
   wait_line "CAPTURE_STAGE ${name}"
   sleep 1
   adb exec-out screencap -p > "$OUT/${name}.png"
-  # Drop a byte so the next screen can advance. run-as cannot always write via redirect.
+  # The same frame from the app's render target, in case the emulator
+  # compositor drops the SurfaceView and screencap sees only the clear color.
+  adb exec-out run-as "$PKG" cat "$REL/frame_${name}.png" > "$OUT/viewport-${name}.png" || true
   adb shell run-as "$PKG" /system/bin/touch "$REL/capture_next"
   echo "saved $OUT/${name}.png"
 }
@@ -71,6 +73,8 @@ shot mid
 shot apart
 shot clean
 wait_line "CAPTURE_DONE"
+echo "---- godot log ----"
+adb logcat -d | grep -E "COZY_BENCH|CAPTURE_|Program linking|Shader compilation|OpenGL API|ERROR:" | tail -60
 
 python3 - "$OUT" << 'PY'
 import sys
@@ -80,6 +84,13 @@ import statistics
 
 out = Path(sys.argv[1])
 names = ["menu", "select", "walter", "whole", "mid", "apart", "clean"]
+for name in names:
+    extra = out / f"viewport-{name}.png"
+    if not extra.exists() or extra.stat().st_size < 32:
+        print(f"viewport-{name}: missing")
+        continue
+    vim = Image.open(extra).convert("RGB")
+    print(f"viewport-{name}: {vim.size[0]}x{vim.size[1]} bytes={extra.stat().st_size}")
 failed = False
 for name in names:
     path = out / f"{name}.png"

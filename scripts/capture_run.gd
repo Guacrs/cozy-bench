@@ -47,6 +47,7 @@ func tick() -> void:
 		if frames < 8:
 			return
 		print("CAPTURE_STAGE %s" % stage)
+		_save_viewport(stage)
 		announced = true
 		return
 	if not FileAccess.file_exists("user://capture_next"):
@@ -58,6 +59,19 @@ func tick() -> void:
 	if stage_i >= STAGES.size():
 		print("CAPTURE_DONE")
 		active = false
+
+
+func _save_viewport(stage: String) -> void:
+	var tex: ViewportTexture = shell.get_viewport().get_texture()
+	if tex == null:
+		print("CAPTURE_VIEWPORT %s none" % stage)
+		return
+	var img: Image = tex.get_image()
+	if img == null:
+		print("CAPTURE_VIEWPORT %s empty" % stage)
+		return
+	var err: int = img.save_png("user://frame_%s.png" % stage)
+	print("CAPTURE_VIEWPORT %s %dx%d err=%s" % [stage, img.get_width(), img.get_height(), err])
 
 
 func _enter(stage: String) -> bool:
