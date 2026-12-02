@@ -36,6 +36,9 @@ var cleared := 0
 ## Where the last stamp landed, so a fast swipe still wipes a continuous stripe.
 var last_point := Vector2.INF
 var tex_stale := false
+## True on a gadget with painted pieces (the Barley Brick): the close-up shows
+## the painting, dirty on top of clean, instead of the drawn shape.
+var painted := false
 
 
 func reset() -> void:
@@ -50,6 +53,7 @@ func reset() -> void:
 	mask_tex = null
 	solid = 0
 	cleared = 0
+	painted = false
 
 
 func wants_draw() -> bool:
@@ -290,13 +294,15 @@ func _push_tex() -> void:
 		mask_tex = ImageTexture.create_from_image(mask)
 	else:
 		mask_tex.update(mask)
-	BarleyArt.prepare_wipe(shown_id, mask)
+	if painted:
+		BarleyArt.prepare_wipe(shown_id, mask)
 
 
 ## Grime as a layer of blotchy brown: big soft patches, smaller specks, and a
 ## few dark flecks, with the outline of the piece kept soft at the edge.
 func _fresh_mask(session) -> void:
 	var shape := str(session.clean_part(shown_id).get("shape", "panel"))
+	painted = BarleyArt.is_barley(session.device) and BarleyArt.has_grimy(shown_id)
 	var seed_value := shown_id.hash()
 	mask = Image.create(MASK, MASK, false, Image.FORMAT_RGBA8)
 	solid = 0
@@ -323,7 +329,8 @@ func _fresh_mask(session) -> void:
 				solid += 1
 	mask_tex = ImageTexture.create_from_image(mask)
 	coverage = 0.0
-	BarleyArt.prepare_wipe(shown_id, mask)
+	if painted:
+		BarleyArt.prepare_wipe(shown_id, mask)
 
 
 ## How much of a mask pixel lies inside the piece (2x2 samples), so the grime
@@ -391,8 +398,9 @@ func _draw_piece(canvas: CanvasItem, part: Dictionary, rect: Rect2, dirty: bool)
 	if part.is_empty() or rect.size.x < 8.0:
 		return
 	var piece_id := str(part.get("id", ""))
-	if dirty and BarleyArt.has_grimy(piece_id) and phase == "closeup":
-		BarleyArt.draw_wipe(canvas, piece_id, rect)
+	# Painted pieces stay painted: grimy over clean while dirty, then clean.
+	if painted and piece_id == shown_id and phase in ["closeup", "spotless"]:
+		BarleyArt.draw_wipe(canvas, piece_id, rect, dirty)
 		return
 	var art := {"id": piece_id, "shape": str(part.get("shape", "panel")), "color": str(part.get("clean", "e7d3b0"))}
 	MatParts.draw_part(canvas, rect, art, 1.0)
