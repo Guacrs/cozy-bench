@@ -184,7 +184,14 @@ func _play(device: Dictionary) -> String:
 		if str(device.get("id", "")) == "barley_brick" and step_now in ["open_shell", "close_shell"]:
 			var piece: Dictionary = MatParts.next_panel(s) if step_now == "open_shell" else MatParts.next_return(s)
 			moving = str(piece.get("id", ""))
+			# Out of the hint's order on purpose: the door before the story card.
+			var early := step_now == "open_shell" and not bool(s.panels_off.get("cartridge", true)) and not bool(s.panels_off.get("battery_door", true))
+			if early:
+				target = "lift_battery_door"
+				moving = "battery_door"
 		_touch(target, step_now)
+		if moving == "battery_door" and step_now == "open_shell":
+			_expect(bool(s.panels_off["battery_door"]) and not bool(s.panels_off["cartridge"]), "a finger can take the battery door off before the story card")
 		if moving != "":
 			var f: Dictionary = v.flyers.get("piece_%s" % moving, {})
 			var seat := BarleyArt.piece_home(moving)
@@ -218,7 +225,7 @@ func _touch(target: String, step: String) -> void:
 			_drag_to(c, c + Vector2(0, -110))
 		else:
 			_drag(c, _r("face").get_center())
-	elif target == "shell":
+	elif target == "shell" or target.begins_with("lift_"):
 		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
 	elif target.begins_with("panel_"):
 		_drag(c, _body_drop())

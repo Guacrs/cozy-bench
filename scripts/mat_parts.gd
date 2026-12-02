@@ -81,32 +81,94 @@ static func parked(session, part: Dictionary) -> bool:
 	return is_out(session, part) and not is_home(session, part)
 
 
-static func next_panel(session) -> Dictionary:
+## A gadget whose pieces say what has to come off before them ("after") can be
+## taken apart in any order that makes sense: any screw, any button, the door
+## before the cells. Gadgets without it keep the listed order.
+static func free_order(device: Dictionary) -> bool:
+	for part in list(device):
+		if typeof(part) == TYPE_DICTIONARY and part.has("after"):
+			return true
+	return false
+
+
+## The pieces that must be off before this one can come off (they sit on it).
+static func blockers(session, part: Dictionary) -> Array:
+	if free_order(session.device):
+		return part.get("after", [])
+	# Listed order: every panel before this one in the list.
+	var out: Array = []
+	for other in list(session.device):
+		if typeof(other) != TYPE_DICTIONARY or str(other.get("role", "")) != "panel":
+			continue
+		if str(other.get("id", "")) == str(part.get("id", "")):
+			break
+		out.append(str(other.get("id", "")))
+	return out
+
+
+static func can_lift(session, part: Dictionary) -> bool:
+	if part.is_empty() or str(part.get("role", "")) != "panel":
+		return false
+	var id := str(part.get("id", ""))
+	if not session.panels_off.has(id) or bool(session.panels_off[id]):
+		return false
+	for other in blockers(session, part):
+		if not bool(session.panels_off.get(str(other), false)):
+			return false
+	return true
+
+
+## A piece goes back once everything it sits on is back; whatever sits on it
+## goes back after it. Last off, first on still always works.
+static func can_return(session, part: Dictionary) -> bool:
+	if part.is_empty() or str(part.get("role", "")) != "panel":
+		return false
+	var id := str(part.get("id", ""))
+	if not bool(session.panels_off.get(id, false)) or bool(session.panels_back.get(id, false)):
+		return false
+	for other in list(session.device):
+		if typeof(other) != TYPE_DICTIONARY or str(other.get("role", "")) != "panel":
+			continue
+		var other_id := str(other.get("id", ""))
+		if other_id == id or not blockers(session, other).has(id):
+			continue
+		# `other` sits under this piece: it has to be back in first.
+		if bool(session.panels_off.get(other_id, false)) and not bool(session.panels_back.get(other_id, false)):
+			return false
+	return true
+
+
+## Every piece that could come off right now, in list order.
+static func liftable(session) -> Array:
+	var out: Array = []
 	for part in list(session.device):
-		if typeof(part) != TYPE_DICTIONARY:
-			continue
-		if str(part.get("role", "")) != "panel":
-			continue
-		var id := str(part.get("id", ""))
-		if session.panels_off.has(id) and not bool(session.panels_off[id]):
-			return part
-	return {}
+		if typeof(part) == TYPE_DICTIONARY and can_lift(session, part):
+			out.append(part)
+	return out
 
 
-## Pieces go back in the reverse of the order they came off: the last one off
-## is the first one back, so nothing is fitted underneath a piece already in place.
-static func next_return(session) -> Dictionary:
+## Every piece that could go back right now, last listed first.
+static func returnable(session) -> Array:
 	var parts: Array = list(session.device).duplicate()
 	parts.reverse()
+	var out: Array = []
 	for part in parts:
-		if typeof(part) != TYPE_DICTIONARY:
-			continue
-		if str(part.get("role", "")) != "panel":
-			continue
-		var id := str(part.get("id", ""))
-		if bool(session.panels_off.get(id, false)) and not bool(session.panels_back.get(id, false)):
-			return part
-	return {}
+		if typeof(part) == TYPE_DICTIONARY and can_return(session, part):
+			out.append(part)
+	return out
+
+
+## The piece the hint suggests taking off next.
+static func next_panel(session) -> Dictionary:
+	var ready := liftable(session)
+	return ready[0] if not ready.is_empty() else {}
+
+
+## The piece the hint suggests putting back next. Following the hints, pieces
+## go back in the reverse of the order they came off.
+static func next_return(session) -> Dictionary:
+	var ready := returnable(session)
+	return ready[0] if not ready.is_empty() else {}
 
 
 static func panel_ids(device: Dictionary) -> Array:

@@ -116,6 +116,7 @@
   "mat_parts": [
     {
       "id": "cartridge",
+      "after": [],
       "name": "Story Card",
       "shape": "shell",
       "role": "panel",
@@ -129,6 +130,7 @@
     },
     {
       "id": "battery_door",
+      "after": [],
       "name": "Battery Door",
       "shape": "door",
       "role": "panel",
@@ -142,6 +144,7 @@
     },
     {
       "id": "batteries",
+      "after": ["battery_door"],
       "name": "Cells",
       "shape": "battery",
       "role": "panel",
@@ -155,6 +158,7 @@
     },
     {
       "id": "back_cover",
+      "after": ["cartridge", "batteries"],
       "name": "Back Shell",
       "shape": "cover",
       "role": "panel",
@@ -168,6 +172,7 @@
     },
     {
       "id": "board",
+      "after": ["back_cover"],
       "name": "Board",
       "shape": "board",
       "role": "panel",
@@ -181,6 +186,7 @@
     },
     {
       "id": "screen",
+      "after": ["board"],
       "name": "Window",
       "shape": "glass",
       "role": "panel",
@@ -194,6 +200,7 @@
     },
     {
       "id": "dpad",
+      "after": ["board"],
       "name": "Cross Pad",
       "shape": "button",
       "role": "panel",
@@ -207,6 +214,7 @@
     },
     {
       "id": "button_coral",
+      "after": ["board"],
       "name": "Coral Button",
       "shape": "button",
       "role": "panel",
@@ -220,6 +228,7 @@
     },
     {
       "id": "button_mustard",
+      "after": ["board"],
       "name": "Mustard Button",
       "shape": "button",
       "role": "panel",

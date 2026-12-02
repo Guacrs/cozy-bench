@@ -297,8 +297,7 @@ func lift_panel(id: String) -> bool:
 		return false
 	if not panels_off.has(id) or bool(panels_off[id]):
 		return false
-	var nxt: Dictionary = MatParts.next_panel(self)
-	if str(nxt.get("id", "")) != id:
+	if not MatParts.can_lift(self, MatParts.by_id(device, id)):
 		return false
 	panels_off[id] = true
 	if _all_flags(panels_off):
@@ -311,8 +310,7 @@ func return_panel(id: String) -> bool:
 		return false
 	if not bool(panels_off.get(id, false)) or bool(panels_back.get(id, false)):
 		return false
-	var nxt: Dictionary = MatParts.next_return(self)
-	if str(nxt.get("id", "")) != id:
+	if not MatParts.can_return(self, MatParts.by_id(device, id)):
 		return false
 	panels_back[id] = true
 	if _all_flags(panels_back):
@@ -623,6 +621,8 @@ func hint() -> Dictionary:
 			return {"target": "face", "tool": need, "text": "Hold the suction cup on the cracked %s, then pull it away." % _face_name()}
 		"open_shell":
 			var nxt: Dictionary = MatParts.next_panel(self)
+			if not nxt.is_empty() and MatParts.free_order(device):
+				return {"target": "lift_%s" % str(nxt.get("id", "")), "tool": need, "text": "Pry the %s off." % str(nxt.get("name", "cover"))}
 			if not nxt.is_empty():
 				return {"target": "shell", "tool": need, "text": "Pry the %s off." % str(nxt.get("name", "cover"))}
 			return {"target": "shell", "tool": need, "text": "Pry the lid up with the pry tool."}
