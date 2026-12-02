@@ -135,14 +135,19 @@ static func draw_grime(ci: CanvasItem, rect: Rect2, shape: String, amount: float
 	var round := shape in ["lens", "ring", "button", "screw"]
 	var center := rect.get_center()
 	var reach := rect.size * 0.42
-	var blot := Color(0.38, 0.29, 0.18, 0.55 * amount)
+	var blot := Color(0.42, 0.3, 0.16, 0.42 * amount)
+	if shape == "battery":
+		blot = Color(0.36, 0.52, 0.24, 0.5 * amount)
 	for i in 14:
 		var u := Paint.hash01(seed_value + i * 13) * 2.0 - 1.0
 		var v := Paint.hash01(seed_value + i * 29) * 2.0 - 1.0
 		var at := center + Vector2(u * reach.x, v * reach.y)
 		if round and at.distance_to(center) > minf(rect.size.x, rect.size.y) * 0.4:
 			continue
-		var r := minf(rect.size.x, rect.size.y) * (0.06 + 0.08 * Paint.hash01(seed_value + i * 7))
+		var r := minf(rect.size.x, rect.size.y) * (0.08 + 0.1 * Paint.hash01(seed_value + i * 7))
+		var soft := blot
+		soft.a *= 0.45
+		ci.draw_circle(at, r * 1.6, soft)
 		ci.draw_circle(at, r, blot)
 	for i in 26:
 		var u := Paint.hash01(seed_value + i * 41) * 2.0 - 1.0

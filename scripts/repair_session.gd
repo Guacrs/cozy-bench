@@ -168,7 +168,10 @@ static func tools_needed(p_device: Dictionary) -> Array:
 		heads[str(extra[key])] = true
 	for head in heads.keys():
 		out.append(head)
-	if not p_device.get("solder", []).is_empty():
+	# The first gadget's board keeps an iron on the stand, so day one
+	# doesn't wait on the shop. Later gadgets still ask you to buy one.
+	var tutorial := int(p_device.get("day", 9)) == 1 and int(p_device.get("order", 9)) == 1
+	if not p_device.get("solder", []).is_empty() and not tutorial:
 		out.append("iron")
 	if p_device.get("face", null) is Dictionary:
 		out.append("suction")

@@ -73,11 +73,9 @@ static func box(color: Color, radius: int, pressed: bool = false) -> StyleBoxFla
 	var b := StyleBoxFlat.new()
 	b.bg_color = color
 	b.set_corner_radius_all(radius)
-	b.border_color = color.darkened(0.28)
-	b.border_width_bottom = 2 if pressed else 6
-	b.border_width_left = 1
-	b.border_width_right = 1
-	b.border_width_top = 1
+	b.border_color = Color("3a2a22")
+	b.set_border_width_all(2)
+	b.border_width_bottom = 3 if pressed else 4
 	b.content_margin_left = 18
 	b.content_margin_right = 18
 	b.content_margin_top = 10 if not pressed else 14

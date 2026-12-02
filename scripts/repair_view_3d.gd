@@ -47,10 +47,16 @@ func _ready() -> void:
 	key.rotation_degrees = Vector3(-38, -32, 0)
 	sub.add_child(key)
 	var fill := DirectionalLight3D.new()
-	fill.light_color = Color(0.7, 0.8, 1.0)
-	fill.light_energy = 0.35
+	fill.light_color = Color(0.85, 0.78, 0.62)
+	fill.light_energy = 0.22
 	fill.rotation_degrees = Vector3(-10, 140, 0)
 	sub.add_child(fill)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.8, 0.5)
+	lamp.light_energy = 1.6
+	lamp.omni_range = 9.0
+	lamp.position = Vector3(-2.4, 2.6, 2.4)
+	sub.add_child(lamp)
 	model = GadgetModel.new()
 	sub.add_child(model)
 	visibility_changed.connect(func() -> void:
@@ -366,6 +372,7 @@ func _draw() -> void:
 	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	Paint.vignette(self, Rect2(Vector2.ZERO, size), 0.38)
 
 
 ## Where a screw waiting in the dish is drawn, as a 76 px touch spot.

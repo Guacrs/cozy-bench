@@ -460,7 +460,7 @@ func _days_and_shop(devices: Array) -> void:
 	for day in days:
 		var n := Workshop.devices_on(devices, day).size()
 		_expect(n >= 2 and n <= 3, "day %d brings 2 or 3 gadgets (found %d)" % [day, n])
-	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "lumen_pocket", "the tutorial gadget comes first on day 1")
+	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "barley_brick", "the tutorial gadget comes first on day 1")
 	for device in Workshop.devices_on(devices, 1):
 		_expect(Workshop.missing_tools(device, {}).is_empty(), "%s on day 1 needs no shop tools" % device["id"])
 	_expect(Workshop.open_days(devices, {}) == [1], "only day 1 is open on a fresh save")

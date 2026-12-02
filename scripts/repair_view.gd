@@ -28,7 +28,8 @@ const NOTE := Rect2(440, 14, 266, 112)
 const RACK_PANEL := Rect2(0, 1064, 720, 216)
 const CARD := Rect2(16, 1180, 688, 88)
 const DISH := Rect2(390, 850, 316, 168)
-const MAT_BLUE := Color("3f78a6")
+const MAT_BLUE := Color("3e7c78")
+const INK_LINE := Color("3a2a22")
 const STEP_LABELS := {
 	"unscrew": "Unscrew",
 	"face_off": "Front",
@@ -1005,6 +1006,8 @@ func _celebrate() -> void:
 	thanks_label.visible = not owner.is_empty()
 	if not owner.is_empty():
 		thanks_label.text = "\"%s\"\n— %s" % [str(owner.get("thanks", "")), str(owner.get("name", ""))]
+		if StoryScene.is_walter(owner):
+			story.custom_minimum_size = Vector2(560, 320)
 	overlay_sub.text = _result_text()
 	star_row.set_meta("stars", earned_stars)
 	star_row.queue_redraw()
@@ -1304,46 +1307,51 @@ func _draw() -> void:
 	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	Paint.vignette(self, Rect2(Vector2.ZERO, size), 0.38)
 
 
 func _draw_room() -> void:
-	# Warm wooden desk under everything.
-	Paint.round_rect(self, Rect2(Vector2.ZERO, size), 0, Color("8a5a36"), Color("6a4128"))
-	for i in 9:
-		var y := 92.0 + i * 78.0
-		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.25, 0.14, 0.07, 0.35), 2.0)
-		for k in 6:
+	# Warm wooden desk, washed a little unevenly, with a lamp at the top left.
+	Paint.round_rect(self, Rect2(Vector2.ZERO, size), 0, Color("a56b3c"), Color("6a4128"))
+	Paint.wash(self, Rect2(Vector2.ZERO, size), Color(0.55, 0.32, 0.14, 0.18), 4, 7)
+	for i in 10:
+		var y := 70.0 + i * 72.0
+		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.28, 0.15, 0.08, 0.28), 2.0)
+		for k in 5:
 			var x := Paint.hash01(i * 17 + k * 5) * size.x
-			var w := 60.0 + Paint.hash01(i * 3 + k) * 140.0
-			draw_line(Vector2(x, y + 20 + k * 9), Vector2(x + w, y + 22 + k * 9), Color(1, 0.85, 0.6, 0.06), 2.0)
-	# Wall strip behind the top bar.
-	Paint.round_rect(self, Rect2(0, 0, size.x, 128), 0, Color("2b211b"), Color("3b2d23"))
-	draw_rect(Rect2(0, 126, size.x, 4), Color(0, 0, 0, 0.25))
-	# Desk lamp light pooling over the work area.
-	var lamp := _decor_color("lamp", Color(1.0, 0.82, 0.5))
-	Paint.glow(self, Vector2(360, 420), 560, Color(lamp.lerp(Color(1.0, 0.85, 0.6), 0.5), 0.28), 12)
+			var w := 50.0 + Paint.hash01(i * 3 + k) * 160.0
+			draw_line(Vector2(x, y + 16 + k * 10), Vector2(x + w, y + 18 + k * 10), Color(1, 0.86, 0.62, 0.07), 2.0)
+	Paint.paper_grain(self, Rect2(0, 130, size.x, size.y - 130), 9, 70)
+	Paint.round_rect(self, Rect2(0, 0, size.x, 128), 0, Color("3a2a22"), Color("4a382c"))
+	draw_line(Vector2(0, 126), Vector2(size.x, 126), Color(INK_LINE, 0.55), 3.0)
+	var lamp := _decor_color("lamp", Color(1.0, 0.78, 0.42))
+	Paint.glow(self, Vector2(78, 40), 220, Color(lamp, 0.55), 14)
+	Paint.glow(self, Vector2(250, 380), 520, Color(lamp.lerp(Color(1.0, 0.86, 0.6), 0.4), 0.22), 12)
+	# A simple shade, not a copy of any real lamp.
+	draw_line(Vector2(54, 8), Vector2(54, 36), INK_LINE, 4.0)
+	var shade := PackedVector2Array([Vector2(28, 34), Vector2(80, 34), Vector2(70, 62), Vector2(38, 62)])
+	draw_colored_polygon(shade, Color("f0d7a4"))
+	draw_polyline(PackedVector2Array([Vector2(28, 34), Vector2(80, 34), Vector2(70, 62), Vector2(38, 62), Vector2(28, 34)]), INK_LINE, 2.0, true)
 
 
 func _draw_mat() -> void:
-	Paint.soft_shadow(self, MAT, 18, Vector2(0, 8), 12, 0.35)
+	Paint.soft_shadow(self, MAT, 22, Vector2(0, 10), 14, 0.28)
 	var mat_col := _decor_color("mat", MAT_BLUE)
-	Paint.round_rect(self, MAT, 18, mat_col, mat_col.darkened(0.25))
-	var inner := MAT.grow(-14)
-	var step := 40.0
+	Paint.round_rect(self, MAT, 22, mat_col.lightened(0.06), mat_col.darkened(0.18))
+	Paint.wash(self, MAT, Color(1, 1, 1, 0.07), 6, 6)
+	Paint.wash(self, MAT, Color(0.1, 0.2, 0.16, 0.08), 15, 4)
+	var inner := MAT.grow(-16)
+	var step := 44.0
 	var x := inner.position.x
-	var col := 0
 	while x <= inner.end.x:
-		draw_line(Vector2(x, inner.position.y), Vector2(x, inner.end.y), Color(1, 1, 1, 0.16 if col % 5 == 0 else 0.07), 1.5 if col % 5 == 0 else 1.0)
+		draw_line(Vector2(x, inner.position.y), Vector2(x, inner.end.y), Color(1, 1, 1, 0.07), 1.0)
 		x += step
-		col += 1
 	var y := inner.position.y
-	var row := 0
 	while y <= inner.end.y:
-		draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), Color(1, 1, 1, 0.16 if row % 5 == 0 else 0.07), 1.5 if row % 5 == 0 else 1.0)
+		draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), Color(1, 1, 1, 0.07), 1.0)
 		y += step
-		row += 1
-	Paint.round_outline(self, MAT, 18, mat_col.darkened(0.45), 3.0)
-	Paint.round_outline(self, MAT.grow(-6), 14, Color(1, 1, 1, 0.12), 1.5)
+	Paint.paper_grain(self, MAT, 21, 50)
+	Paint.round_outline(self, MAT, 22, INK_LINE, 3.0, 2.2)
 
 
 func _draw_job() -> void:
@@ -1361,8 +1369,9 @@ func _draw_job() -> void:
 
 func _draw_rack() -> void:
 	# A wooden tool strip along the bottom of the screen.
-	Paint.round_rect(self, RACK_PANEL, 0, Color("6b4a32"), Color("5a3d29"))
-	draw_rect(Rect2(RACK_PANEL.position, Vector2(RACK_PANEL.size.x, 4)), Color(0, 0, 0, 0.25))
+	Paint.round_rect(self, RACK_PANEL, 0, Color("7a5340"), Color("5c3b28"))
+	draw_line(Vector2(0, RACK_PANEL.position.y), Vector2(size.x, RACK_PANEL.position.y), INK_LINE, 3.0)
+	Paint.paper_grain(self, RACK_PANEL, 4, 24)
 	var names: Array = RACK
 	if session != null and session.current_step() == "clean" and not session.clean_parts().is_empty():
 		names = ["sponge", "spray"]
@@ -1376,12 +1385,13 @@ func _draw_rack() -> void:
 			Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), "Workshop", 13, Color(CREAM, 0.6), true)
 			continue
 		if active:
-			Paint.round_rect(self, r.grow(2), 12, AMBER.lightened(0.3), AMBER)
-			Paint.round_outline(self, r.grow(2), 12, Color("a0452f"), 2.5)
+			Paint.round_rect(self, r.grow(2), 18, Color("fff6e4"), Color("f0d7a2"))
+			Paint.round_outline(self, r.grow(2), 18, INK_LINE, 2.5, 1.4)
 		else:
-			Paint.round_rect(self, r, 12, Color("7d5a3e"), Color("6b4a32"))
+			Paint.round_rect(self, r, 18, Color("f6edd8"), Color("e7d3b4"))
+			Paint.round_outline(self, r, 18, INK_LINE, 2.0, 1.4)
 		_draw_tool(Rect2(r.position + Vector2(6, 4), Vector2(r.size.x - 12, r.size.y - 26)), name, active)
-		Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), str(RACK_LABELS[name]), 14, INK if active else CREAM, true)
+		Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), str(RACK_LABELS[name]), 14, INK, true)
 
 
 func _draw_lock(c: Vector2) -> void:
@@ -1489,11 +1499,14 @@ func _draw_organizer() -> void:
 		for part in screws:
 			dish = dish.merge(MatParts.rect_of(part))
 		dish = dish.grow(18)
-		_draw_ellipse(dish.get_center() + Vector2(0, 6), dish.size * 0.5, Color(0, 0, 0, 0.22))
-		_draw_ellipse(dish.get_center(), dish.size * 0.5, Color("cfc8bf"))
+		_draw_ellipse(dish.get_center() + Vector2(0, 7), dish.size * 0.5, Color(0.12, 0.08, 0.05, 0.28))
+		_draw_ellipse(dish.get_center(), dish.size * 0.5, Color("c4beb4"))
 		var well := dish.grow(-12)
-		_draw_ellipse(well.get_center(), well.size * 0.5, Color("8a837c"))
-		_draw_ellipse_outline(dish.get_center(), dish.size * 0.5, Color("6d6660"), 3.0)
+		_draw_ellipse(well.get_center(), well.size * 0.5, Color("8d877c"))
+		_draw_ellipse_outline(dish.get_center(), dish.size * 0.5, INK_LINE, 2.5)
+		# A couple of worn scratches so the dish reads as old metal.
+		draw_line(dish.get_center() + Vector2(-18, -6), dish.get_center() + Vector2(10, 4), Color(1, 1, 1, 0.28), 1.5)
+		draw_line(dish.get_center() + Vector2(-6, 10), dish.get_center() + Vector2(16, 14), Color(0.2, 0.14, 0.1, 0.35), 1.5)
 	for part in MatParts.list(device):
 		if typeof(part) != TYPE_DICTIONARY:
 			continue
@@ -2212,21 +2225,27 @@ func _draw_card() -> void:
 ## counter with a little progress bar, like a jotted checklist.
 func _draw_note() -> void:
 	var r := NOTE
-	Paint.soft_shadow(self, r, 8, Vector2(4, 8), 10, 0.35)
-	Paint.round_rect(self, r, 8, Color("fbe7a1"), Color("f2d77c"))
-	Paint.round_outline(self, r, 8, Color("c9a24e"), 2.0)
-	for i in 7:
-		draw_circle(r.position + Vector2(24 + i * 36, 6), 5, Color("8c7a5e"))
-		draw_arc(r.position + Vector2(24 + i * 36, 2), 6, PI, TAU, 10, Color("6d6660"), 2.0, true)
+	var pivot := r.get_center()
+	draw_set_transform(pivot, -0.05, Vector2.ONE)
+	var local := Rect2(-r.size * 0.5, r.size)
+	Paint.soft_shadow(self, local, 6, Vector2(3, 8), 8, 0.3)
+	Paint.round_rect(self, local, 4, Color("f4e2b4"), Color("e4c98a"))
+	Paint.wash(self, local, Color(0.72, 0.5, 0.2, 0.12), 8, 3)
+	Paint.paper_grain(self, local, 12, 18)
+	Paint.round_outline(self, local, 4, INK_LINE, 2.2, 2.0)
+	# A torn top edge, drawn as a short wavy stroke.
+	draw_line(local.position + Vector2(8, 2), local.position + Vector2(local.size.x - 8, 5), Color("e7d3a4"), 4.0)
 	var phase := _phase()
-	Paint.text_left(self, r.position + Vector2(14, 40), str(device.get("name", "")), 18, INK, r.size.x - 24, true)
+	Paint.text_left(self, local.position + Vector2(16, 42), str(device.get("name", "")), 20, INK, local.size.x - 28, true)
 	var counter := "%s  %d/%d" % [phase["name"], phase["done"], phase["total"]] if int(phase["total"]) > 0 else str(phase["name"])
-	Paint.text_left(self, r.position + Vector2(14, 68), counter, 16, Color("a0452f"), r.size.x - 24, true)
-	var bar := Rect2(r.position + Vector2(14, 82), Vector2(r.size.x - 28, 14))
-	Paint.round_rect(self, bar, 7, Color("e8d39a"), Color("dcc27f"))
+	Paint.text_left(self, local.position + Vector2(16, 72), counter, 18, Color("6b3a28"), local.size.x - 28, true)
+	draw_line(local.position + Vector2(16, 80), local.position + Vector2(16 + minf(120.0, local.size.x * 0.45), 82), INK_LINE, 1.6)
+	var bar := Rect2(local.position + Vector2(16, 90), Vector2(local.size.x - 32, 12))
+	Paint.round_rect(self, bar, 6, Color("e6d2a4"), Color("d8c08a"))
 	var k := 1.0 if int(phase["total"]) == 0 else float(phase["done"]) / float(phase["total"])
 	if k > 0.0:
-		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(14.0, bar.size.x * k), bar.size.y)), 7, MOSS.lightened(0.15), MOSS)
+		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(12.0, bar.size.x * k), bar.size.y)), 6, MOSS.lightened(0.12), MOSS)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 const PHASES := {
@@ -2387,18 +2406,23 @@ func _card_shell() -> Array:
 	root.add_child(center)
 	var card := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = CREAM
-	style.set_corner_radius_all(26)
+	style.bg_color = Color("f7f0e2")
+	style.set_corner_radius_all(22)
 	style.set_border_width_all(3)
-	style.border_color = Color("c99d65")
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 18
+	style.border_color = Color("3a2a22")
+	style.shadow_color = Color(0.15, 0.08, 0.04, 0.35)
+	style.shadow_size = 16
 	style.shadow_offset = Vector2(0, 8)
 	style.content_margin_left = 40
 	style.content_margin_right = 40
 	style.content_margin_top = 30
 	style.content_margin_bottom = 30
 	card.add_theme_stylebox_override("panel", style)
+	card.draw.connect(func() -> void:
+		var paper := Rect2(Vector2.ZERO, card.size)
+		Paint.paper_grain(card, paper, 5, 36)
+		Paint.wash(card, paper, Color(0.72, 0.55, 0.32, 0.06), 3, 4)
+	)
 	center.add_child(card)
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2538,10 +2562,14 @@ func _build_arrival() -> void:
 	arrival_portrait.mouse_filter = MOUSE_FILTER_IGNORE
 	arrival_portrait.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, arrival_portrait.size)
-		Paint.round_rect(arrival_portrait, r, 20, Color("f2cc8f"), Color("e2bd87"))
 		var owner := StoryScene.owner_of(device)
-		var color := Color.html(str(owner.get("color", "c9869a")))
-		StoryScene.draw_person(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 12), 1.0, color, str(owner.get("name", "")).hash(), anim_t)
+		if StoryScene.is_walter(owner):
+			StoryScene.draw_walter(arrival_portrait, r, anim_t, false)
+			StoryScene.draw_name_tag(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 8), str(owner.get("name", "Walter")))
+		else:
+			Paint.round_rect(arrival_portrait, r, 20, Color("f2cc8f"), Color("e2bd87"))
+			var color := Color.html(str(owner.get("color", "c9869a")))
+			StoryScene.draw_person(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 12), 1.0, color, str(owner.get("name", "")).hash(), anim_t)
 	)
 	top.add_child(arrival_portrait)
 	var text_col := VBoxContainer.new()
@@ -2577,7 +2605,7 @@ func _build_arrival() -> void:
 	problem_box.add_child(arrival_problem)
 	var go := Button.new()
 	go.text = "Let's take a look"
-	go.custom_minimum_size = Vector2(280, 64)
+	go.custom_minimum_size = Vector2(280, 72)
 	go.size_flags_horizontal = SIZE_SHRINK_CENTER
 	go.add_theme_stylebox_override("normal", _primary_box(MOSS))
 	go.add_theme_stylebox_override("hover", _primary_box(MOSS.lightened(0.1)))
@@ -2592,7 +2620,10 @@ func _build_arrival() -> void:
 
 
 func _fill_arrival(owner: Dictionary) -> void:
-	arrival_title.text = "A note from %s" % str(owner.get("name", "a friend"))
+	var walter := StoryScene.is_walter(owner)
+	arrival_title.visible = not walter
+	arrival_title.text = "" if walter else "A note from %s" % str(owner.get("name", "a friend"))
+	arrival_portrait.custom_minimum_size = Vector2(560, 360) if walter else Vector2(150, 190)
 	arrival_note.text = str(owner.get("note", ""))
 	arrival_problem.text = "What's wrong: \"%s\"" % str(owner.get("problem", ""))
 	arrival_portrait.queue_redraw()

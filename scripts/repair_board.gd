@@ -509,14 +509,14 @@ const SPONGE_SHAPES := ["shell", "panel", "door", "cover", "ring", "board", "but
 const SPRAY_SHAPES := ["glass", "lens", "board"]
 ## Pieces the 3D model can really take off, and the bottom of the 3D view
 ## (Bench3D.VIEW), which mat spots on a 3D gadget stay below.
-const MODEL_PIECES := ["cover"]
+const MODEL_PIECES := ["cover", "cartridge", "door", "battery", "buttons", "screen", "board"]
 const MODEL_VIEW_BOTTOM := 604.0
 
 
 static func _check_clean_parts(errors: PackedStringArray, device: Dictionary, id: String) -> void:
 	var pieces = device.get("clean_parts", null)
-	if not (pieces is Array) or pieces.size() < 2 or pieces.size() > 6:
-		errors.append("%s needs 2 to 6 clean_parts" % id)
+	if not (pieces is Array) or pieces.size() < 2 or pieces.size() > 8:
+		errors.append("%s needs 2 to 8 clean_parts" % id)
 		return
 	var seen := {}
 	for part in pieces:

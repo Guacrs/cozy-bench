@@ -11,7 +11,7 @@ var device: Dictionary
 var size := Vector3.ONE
 var cover: Node3D
 var cover_t := 0.0
-var screen_mat: StandardMaterial3D
+var screen_mat: Material
 var screws := {}
 var grime := {}
 var chips := {}
@@ -21,9 +21,14 @@ var _mats := {}
 const Paint01 = preload("res://scripts/paint.gd")
 ## Smudges on the outside of the back cover, gone once it has been cleaned.
 var cover_dirt: Array = []
+## Other pieces the brick console can lose, and the stains on each of them.
+var pieces := {}
+var piece_dirt := {}
+var trace_gap: MeshInstance3D
 ## True when the cover leaves the model for its own spot on the mat: then it
 ## vanishes at once and the mat piece carries on, so there is only ever one.
 var cover_to_mat := false
+var _ink_shader: Shader
 
 
 func build(p_device: Dictionary) -> void:
@@ -34,6 +39,9 @@ func build(p_device: Dictionary) -> void:
 	chips.clear()
 	cover_t = 0.0
 	cover_dirt.clear()
+	pieces.clear()
+	piece_dirt.clear()
+	trace_gap = null
 	device = p_device
 	cover_to_mat = false
 	for part in device.get("mat_parts", []):
@@ -45,6 +53,10 @@ func build(p_device: Dictionary) -> void:
 	var accent := Color.html(str(pal.get("accent", "f2cc8f")))
 	var screen_col := Color.html(str(pal.get("screen", "2f3d4c")))
 	var bz := Bench3D.board_z(device)
+	if str(device.get("art", "")) == "brick":
+		_build_brick(body, accent, screen_col, bz)
+		_add_screws()
+		return
 
 	# Front shell: from the board back to the face. Bevelled with a slightly
 	# smaller lip so the edges catch the light.
@@ -117,6 +129,10 @@ func build(p_device: Dictionary) -> void:
 				var r := 0.08 + 0.1 * Paint01.hash01(k * 7)
 				cover_dirt.append(_cyl(cover, r, 0.004, at, Color(0.5, 0.4, 0.28), Vector3.FORWARD))
 
+	_add_screws()
+
+
+func _add_screws() -> void:
 	for raw in device.get("screws", []):
 		var sid := str(raw)
 		var spec := Bench3D.screw_spec(device, sid)
@@ -146,6 +162,9 @@ func build(p_device: Dictionary) -> void:
 func sync(session, twist: Dictionary, seated: Dictionary, dirt: Dictionary, readings: Dictionary, sticker_loose: bool, delta: float, needed_turn: float) -> void:
 	var opened: bool = session.shell_open and not session.shell_closed
 	if cover_to_mat:
+		# The shell leaves as soon as its own piece is pried, even if more
+		# pieces are still waiting their turn.
+		opened = _away(session, "back_cover")
 		cover_t = 1.0 if opened else 0.0
 	else:
 		cover_t = move_toward(cover_t, 1.0 if opened else 0.0, delta * 2.6)
@@ -201,15 +220,38 @@ func sync(session, twist: Dictionary, seated: Dictionary, dirt: Dictionary, read
 		elif readings.get(slot, "") == "ok":
 			col = Color("c9b48a")
 		chip.visible = not (faulty and session.broken_out.get(pid, false) and not session.installed.get(pid, false))
-		(chip.material_override as StandardMaterial3D).albedo_color = col
+		_set_albedo(chip, col)
+	for id in pieces.keys():
+		var node: Node3D = pieces[id]
+		node.visible = not _away(session, str(id))
+	for id in piece_dirt.keys():
+		var show_dirt: bool = not bool(session.grime_done.get(str(id), false))
+		var parent_on := true
+		if pieces.has(id):
+			parent_on = (pieces[id] as Node3D).visible
+		for smudge in piece_dirt[id]:
+			(smudge as Node3D).visible = show_dirt and parent_on
+	if trace_gap != null:
+		var sealed := true
+		for flag in session.lines_done.values():
+			if not flag:
+				sealed = false
+				break
+		var board_on := true
+		if pieces.has("board"):
+			board_on = (pieces["board"] as Node3D).visible
+		trace_gap.visible = (not sealed) and board_on and not session.lines_done.is_empty()
 	if sticker != null:
 		sticker.visible = session.sticker_on or sticker_loose
 		sticker.position.z = Bench3D.board_z(device) - (0.05 if session.sticker_on else 0.12)
 		sticker_ring.visible = not session.sticker_on
-	if screen_mat != null:
-		screen_mat.emission_enabled = session.powered
-		screen_mat.emission = Color(1.0, 0.85, 0.55)
-		screen_mat.emission_energy_multiplier = 1.4
+	if screen_mat is ShaderMaterial:
+		(screen_mat as ShaderMaterial).set_shader_parameter("glow", 1.25 if session.powered else 0.0)
+	elif screen_mat is StandardMaterial3D:
+		var plain := screen_mat as StandardMaterial3D
+		plain.emission_enabled = session.powered
+		plain.emission = Color(0.62, 0.86, 0.42)
+		plain.emission_energy_multiplier = 1.25
 
 
 static func _basis_facing(normal: Vector3) -> Basis:
@@ -221,13 +263,153 @@ static func _basis_facing(normal: Vector3) -> Basis:
 	return Basis(x, up, z)
 
 
-func _mat(color: Color) -> StandardMaterial3D:
+func _mat(color: Color) -> Material:
+	if _ink_shader == null:
+		_ink_shader = load("res://shaders/ink_wash.gdshader")
+	if _ink_shader != null:
+		var ink := ShaderMaterial.new()
+		ink.shader = _ink_shader
+		ink.set_shader_parameter("albedo", color)
+		ink.set_shader_parameter("ink_strength", 0.7)
+		return ink
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	m.roughness = 0.7
+	m.roughness = 0.92
 	if color.a < 0.99:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
+
+
+func _set_albedo(mi: MeshInstance3D, color: Color) -> void:
+	var mat := mi.material_override
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter("albedo", color)
+	elif mat is StandardMaterial3D:
+		(mat as StandardMaterial3D).albedo_color = color
+
+
+func _away(session, id: String) -> bool:
+	if not session.panels_off.has(id):
+		return false
+	return bool(session.panels_off[id]) and not bool(session.panels_back.get(id, false))
+
+
+func _smudges(parent: Node3D, id: String, count: int, origin: Vector3, spread: Vector2, stain: Color = Color(0.45, 0.34, 0.22)) -> void:
+	var list: Array = []
+	var seed := id.hash()
+	for k in count:
+		var at := origin + Vector3((Paint01.hash01(seed + k * 17) - 0.5) * spread.x, (Paint01.hash01(seed + k * 29) - 0.5) * spread.y, 0.012)
+		list.append(_cyl(parent, 0.045 + 0.07 * Paint01.hash01(seed + k * 3), 0.008, at, stain, Vector3.FORWARD))
+	piece_dirt[id] = list
+
+
+## A rounded pocket console. The window is wide, the two buttons stack, and the
+## story card leaves through the bottom, so it is not a copy of any real handheld.
+func _build_brick(body: Color, accent: Color, screen_col: Color, bz: float) -> void:
+	var ivory := body
+	var ink := Color("3a2a22")
+	var front_d := size.z * 0.62
+	_box(self, Vector3(size.x * 0.9, size.y * 0.82, front_d), Vector3(0, 0, bz + front_d * 0.35), ivory)
+	for sx in [-1, 1]:
+		for sy in [-1, 1]:
+			_cyl(self, 0.22, front_d * 0.9, Vector3(sx * (size.x * 0.36), sy * (size.y * 0.26), bz + front_d * 0.32), ivory.darkened(0.04), Vector3.FORWARD)
+	# Dark seats, visible once a piece has left. The window sits left of center.
+	var win := Vector3(-size.x * 0.1, size.y * 0.12, 0)
+	_box(self, Vector3(size.x * 0.46, size.y * 0.34, 0.02), win + Vector3(0, 0, size.z * 0.5 - 0.01), ink.lightened(0.08))
+	_box(self, Vector3(0.5, 0.5, 0.02), Vector3(-size.x * 0.32, -size.y * 0.22, size.z * 0.5 - 0.01), ink)
+	_cyl(self, 0.16, 0.02, Vector3(size.x * 0.3, -size.y * 0.02, size.z * 0.5 - 0.01), ink, Vector3.FORWARD)
+	_cyl(self, 0.16, 0.02, Vector3(size.x * 0.3, -size.y * 0.28, size.z * 0.5 - 0.01), ink, Vector3.FORWARD)
+
+	var screen_root := Node3D.new()
+	add_child(screen_root)
+	pieces["screen"] = screen_root
+	var win_at := Vector3(-size.x * 0.1, size.y * 0.12, 0)
+	_box(screen_root, Vector3(size.x * 0.5, size.y * 0.4, 0.05), win_at + Vector3(0, 0, size.z * 0.5 + 0.02), Color("5c5348"))
+	var glass := _box(screen_root, Vector3(size.x * 0.4, size.y * 0.26, 0.03), win_at + Vector3(0, 0, size.z * 0.5 + 0.05), screen_col)
+	screen_mat = glass.material_override
+	_smudges(screen_root, "screen", 2, win_at + Vector3(size.x * 0.12, -size.y * 0.05, size.z * 0.5 + 0.08), Vector2(0.16, 0.06))
+
+	var buttons := Node3D.new()
+	add_child(buttons)
+	pieces["buttons"] = buttons
+	var dpad := Vector3(-size.x * 0.32, -size.y * 0.22, size.z * 0.5 + 0.04)
+	_box(buttons, Vector3(0.46, 0.15, 0.05), dpad, Color("3c3834"))
+	_box(buttons, Vector3(0.15, 0.46, 0.05), dpad, Color("3c3834"))
+	_cyl(buttons, 0.08, 0.03, dpad + Vector3(0, 0, 0.03), Color("2a2622"), Vector3.FORWARD)
+	# Two round buttons stacked on the right edge, one coral and one mustard.
+	_cyl(buttons, 0.15, 0.06, Vector3(size.x * 0.3, -size.y * 0.02, size.z * 0.5 + 0.05), Color("e07a5f"), Vector3.FORWARD)
+	_cyl(buttons, 0.15, 0.06, Vector3(size.x * 0.3, -size.y * 0.28, size.z * 0.5 + 0.05), accent, Vector3.FORWARD)
+	_smudges(buttons, "buttons", 4, Vector3(size.x * 0.05, -size.y * 0.16, size.z * 0.5 + 0.1), Vector2(size.x * 0.5, 0.4))
+
+	# A short row of holes beside the window, not a corner grille.
+	var sp := Vector3(size.x * 0.22, size.y * 0.14, size.z * 0.5 + 0.015)
+	for i in 5:
+		_cyl(self, 0.03, 0.02, sp + Vector3(float(i) * 0.1, 0, 0), ink, Vector3.FORWARD)
+
+	var cart := Node3D.new()
+	add_child(cart)
+	pieces["cartridge"] = cart
+	_box(cart, Vector3(0.9, 0.26, 0.16), Vector3(0, -size.y * 0.52, 0.02), Color("d9c7a6"))
+	_box(cart, Vector3(0.52, 0.08, 0.02), Vector3(0, -size.y * 0.52, 0.11), Color("f3e6c8"))
+	_box(cart, Vector3(0.7, 0.035, 0.02), Vector3(0, -size.y * 0.46, 0.0), Color("c45c4a"))
+	_smudges(cart, "cartridge", 4, Vector3(0, -size.y * 0.52, 0.12), Vector2(0.7, 0.16))
+
+	var board := Node3D.new()
+	add_child(board)
+	pieces["board"] = board
+	_box(board, Vector3(size.x * 0.78, size.y * 0.7, 0.04), Vector3(0, 0.05, bz), Color("2f6b4f"))
+	for i in 4:
+		var y := -size.y * 0.18 + float(i) * 0.16
+		_box(board, Vector3(size.x * 0.48, 0.018, 0.008), Vector3(0, y, bz - 0.03), Color("c9a25b"))
+	trace_gap = _box(board, Vector3(0.18, 0.05, 0.012), Vector3(0.12, 0.02, bz - 0.034), Color("14261e"))
+	var inside: Dictionary = device["model"].get("inside", {})
+	if inside.has("slot_a"):
+		var p := Bench3D.inside_point(device, "slot_a")
+		var chip := _box(board, Vector3(0.5, 0.28, 0.05), Vector3(p.x, p.y, bz - 0.05), Color("b9a17c"))
+		chips["slot_a"] = chip
+	_smudges(board, "board", 6, Vector3(0, 0.05, bz - 0.04), Vector2(size.x * 0.5, size.y * 0.4), Color(0.42, 0.55, 0.3))
+	for raw in device.get("grime", []):
+		var gid := str(raw)
+		if not inside.has(gid):
+			continue
+		var gp := Bench3D.inside_point(device, gid)
+		var holder := Node3D.new()
+		holder.position = Vector3(gp.x, gp.y, bz - 0.045)
+		add_child(holder)
+		for k in 5:
+			var off := Vector3(cos(k * 2.1) * 0.1 * (k % 3), sin(k * 2.1) * 0.08 * (k % 3), -k * 0.004)
+			_cyl(holder, 0.1 + 0.04 * (k % 2), 0.01, off, Color(0.45, 0.55, 0.28, 0.8), Vector3.FORWARD)
+		grime[gid] = holder
+
+	var cells := Node3D.new()
+	add_child(cells)
+	pieces["batteries"] = cells
+	for side in [-1.0, 1.0]:
+		var at := Vector3(side * 0.22, -size.y * 0.18, bz - 0.06)
+		_cyl(cells, 0.1, 0.62, at, Color("d9d3c6"), Vector3.UP)
+		_cyl(cells, 0.11, 0.1, at + Vector3(0, 0.28, 0), Color("c9843a"), Vector3.UP)
+	_smudges(cells, "batteries", 5, Vector3(0, -size.y * 0.18, bz), Vector2(0.55, 0.35), Color(0.38, 0.58, 0.26))
+
+	var door := Node3D.new()
+	add_child(door)
+	pieces["battery_door"] = door
+	_box(door, Vector3(1.05, 0.78, 0.05), Vector3(0, -size.y * 0.16, -size.z * 0.5 - 0.02), Color("d4cbb8"))
+	_cyl(door, 0.07, 0.02, Vector3(0, -size.y * 0.16 + 0.26, -size.z * 0.5 - 0.05), Color("8a8178"), Vector3.FORWARD)
+	_smudges(door, "battery_door", 4, Vector3(0, -size.y * 0.16, -size.z * 0.5 - 0.06), Vector2(0.7, 0.45))
+
+	cover = Node3D.new()
+	add_child(cover)
+	# Local to the cover node. sync() parks that node on the back face.
+	var plate := ivory.darkened(0.08)
+	var sx := size.x * 0.98
+	var sy := size.y * 0.98
+	_box(cover, Vector3(sx, sy * 0.4, 0.08), Vector3(0, sy * 0.3, -0.04), plate)
+	_box(cover, Vector3(sx, sy * 0.2, 0.08), Vector3(0, -sy * 0.4, -0.04), plate)
+	_box(cover, Vector3(sx * 0.2, sy * 0.42, 0.08), Vector3(-sx * 0.4, -size.y * 0.02, -0.04), plate)
+	_box(cover, Vector3(sx * 0.2, sy * 0.42, 0.08), Vector3(sx * 0.4, -size.y * 0.02, -0.04), plate)
+	for k in 6:
+		var at := Vector3((Paint01.hash01(k * 13) - 0.5) * sx * 0.7, sy * 0.22, -0.09)
+		cover_dirt.append(_cyl(cover, 0.05 + 0.05 * Paint01.hash01(k * 7), 0.008, at, Color(0.45, 0.36, 0.24), Vector3.FORWARD))
 
 
 func _box(parent: Node3D, box: Vector3, at: Vector3, color: Color) -> MeshInstance3D:

@@ -229,10 +229,30 @@ func _touch(target: String, step: String) -> bool:
 			_drag(_c("tray", "sticker"), t["center"])
 			_tick(0.2)
 		_hold(t["center"], 0.9)
+	elif target.begins_with("line_"):
+		_trace_line(target)
 	elif target == "power":
 		var r: Rect2 = Reach.rect(L["power"])
 		_hold(r.get_center(), 0.8)
 	return true
+
+
+func _trace_line(target: String) -> void:
+	var RepairBoard = preload("res://scripts/repair_board.gd")
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var found := false
+	for piece in RepairBoard.targets_for(v.device, L, v.session):
+		if str(piece["id"]) == target:
+			a = piece["a"]
+			b = piece["b"]
+			found = true
+	if not found:
+		return
+	_btn(a, true)
+	for k in 12:
+		_move(a.lerp(b, float(k) / 11.0))
+	_btn(b, false)
 
 
 ## Turns the gadget with real drags until the piece faces the camera, steering

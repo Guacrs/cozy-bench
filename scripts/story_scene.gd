@@ -37,8 +37,17 @@ static func owner_of(device: Dictionary) -> Dictionary:
 	return owner if owner is Dictionary else {}
 
 
+static func is_walter(owner: Dictionary) -> bool:
+	var look = owner.get("look", null)
+	return look is Dictionary and str(look.get("who", "")) == "walter"
+
+
 static func draw_scene(ci: CanvasItem, r: Rect2, device: Dictionary, t: float) -> void:
 	var owner := owner_of(device)
+	if is_walter(owner):
+		draw_walter(ci, r, t, true)
+		draw_name_tag(ci, Vector2(r.get_center().x, r.end.y - 6), str(owner.get("name", "Walter")))
+		return
 	var scene: Dictionary = owner.get("scene", {}) if owner.get("scene", {}) is Dictionary else {}
 	var place := str(scene.get("place", "room"))
 	var time := str(scene.get("time", "day"))
@@ -296,3 +305,83 @@ static func draw_heart(ci: CanvasItem, c: Vector2, s: float, color: Color) -> vo
 	ci.draw_circle(c + Vector2(-s * 0.5, -s * 0.2), s * 0.6, color)
 	ci.draw_circle(c + Vector2(s * 0.5, -s * 0.2), s * 0.6, color)
 	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 1.05, 0), c + Vector2(s * 1.05, 0), c + Vector2(0, s * 1.2)]), color)
+
+
+## A torn paper name tag, the kind that sits on a storybook dialogue card.
+static func draw_name_tag(ci: CanvasItem, at: Vector2, name: String) -> void:
+	var tag := Rect2(at + Vector2(-120, -30), Vector2(240, 58))
+	Paint.soft_shadow(ci, tag, 4, Vector2(0, 4), 6, 0.25)
+	Paint.round_rect(ci, tag, 3, Color("f7f1e4"), Color("eadcc4"))
+	Paint.paper_grain(ci, tag, 6, 10)
+	Paint.round_outline(ci, tag, 3, Color("3a2a22"), 2.4, 2.0)
+	Paint.text_center(ci, tag, name, 28, Color("3a2a22"), true)
+
+
+## Walter: an older regular with a flat cap, a white beard and a green cardigan.
+## `happy` is the pickup, when the little tune is back.
+static func draw_walter(ci: CanvasItem, r: Rect2, t: float, happy: bool) -> void:
+	Paint.round_rect(ci, r, 16, Color("e7d3b0"), Color("cbb48e"))
+	Paint.wash(ci, r, Color(0.85, 0.62, 0.32, 0.12), 4, 4)
+	Paint.paper_grain(ci, r, 18, 40)
+	# A cozy corner: shelf, clock, plant. Original arrangement.
+	Paint.round_rect(ci, Rect2(r.position + Vector2(16, 28), Vector2(r.size.x * 0.28, 10)), 2, Color("8a5a36"), Color("6a4128"))
+	Paint.round_rect(ci, Rect2(r.position + Vector2(r.size.x * 0.7, 22), Vector2(r.size.x * 0.24, 10)), 2, Color("8a5a36"), Color("6a4128"))
+	ci.draw_circle(r.position + Vector2(70, 18), 16, Color("f6edd8"))
+	Paint.round_outline(ci, Rect2(r.position + Vector2(54, 2), Vector2(32, 32)), 16, Color("3a2a22"), 2.0, 1.0)
+	Paint.round_rect(ci, Rect2(r.end.x - 78, r.position.y + 8, 36, 28), 6, Color("c45c4a"), Color("a84838"))
+	ci.draw_circle(r.position + Vector2(r.size.x - 60, 8), 14, Color("6e8b74"))
+	Paint.glow(ci, r.position + Vector2(r.size.x * 0.84, 36), 70, Color(1, 0.82, 0.45, 0.4))
+	var bob := sin(t * 1.6) * 1.5
+	var cx := r.get_center().x
+	var base_y := r.end.y - 46
+	var skin := Color("e4c09a")
+	var sweater := Color("5f7d55")
+	# Cardigan and plaid collar.
+	var torso := Rect2(cx - 92, base_y - 110 + bob, 184, 120)
+	Paint.round_rect(ci, torso, 28, sweater.lightened(0.06), sweater.darkened(0.12))
+	Paint.round_outline(ci, torso, 28, Color("3a2a22"), 2.2, 1.4)
+	for i in 4:
+		ci.draw_line(Vector2(torso.position.x + 20, torso.position.y + 24 + i * 18), Vector2(torso.end.x - 20, torso.position.y + 26 + i * 18), Color(1, 1, 1, 0.12), 1.5)
+	Paint.round_rect(ci, Rect2(cx - 28, torso.position.y + 8, 56, 36), 6, Color("8d6a4a"), Color("6e5238"))
+	# Head.
+	var head := Vector2(cx, torso.position.y - 36 + bob)
+	ci.draw_circle(head + Vector2(0, 4), 48, Color(0, 0, 0, 0.1))
+	ci.draw_circle(head, 46, skin)
+	# Flat cap.
+	ci.draw_colored_polygon(PackedVector2Array([
+		head + Vector2(-52, -6), head + Vector2(52, -4), head + Vector2(40, -28), head + Vector2(-36, -30),
+	]), Color("8d6a45"))
+	ci.draw_colored_polygon(PackedVector2Array([
+		head + Vector2(-40, -24), head + Vector2(34, -22), head + Vector2(22, -40), head + Vector2(-26, -42),
+	]), Color("6e5234"))
+	Paint.round_outline(ci, Rect2(head + Vector2(-52, -32), Vector2(104, 30)), 8, Color("3a2a22"), 2.0, 1.2)
+	# White beard and brows. A soft smile, wider when the console is fixed.
+	ci.draw_circle(head + Vector2(0, 18), 28, Color("f4f1ea"))
+	ci.draw_circle(head + Vector2(-16, 8), 10, Color("f4f1ea"))
+	ci.draw_circle(head + Vector2(16, 8), 10, Color("f4f1ea"))
+	for side in [-1.0, 1.0]:
+		var eye := head + Vector2(side * 16, -2)
+		ci.draw_line(eye + Vector2(-8, -8), eye + Vector2(6, -10), Color("c8c2b4"), 3.0)
+		var blink := fposmod(t, 4.2) > 4.05
+		if blink:
+			ci.draw_line(eye + Vector2(-5, 0), eye + Vector2(5, 0), Color("3a2a22"), 2.0)
+		else:
+			ci.draw_circle(eye, 3.2, Color("3a2a22"))
+			ci.draw_circle(eye + Vector2(1, -1), 1.1, Color(1, 1, 1, 0.8))
+		# Crow's feet.
+		ci.draw_line(eye + Vector2(side * 6, -2), eye + Vector2(side * 12, -5), Color("c49a78"), 1.2)
+	var smile := 14.0 if happy else 10.0
+	ci.draw_arc(head + Vector2(0, 8), smile, 0.25, PI - 0.25, 12, Color("3a2a22"), 2.2, true)
+	# Hands and a tiny original console, the rounded brick he came in with.
+	var held := head + Vector2(0, 78)
+	ci.draw_circle(held + Vector2(-36, 8), 12, skin)
+	ci.draw_circle(held + Vector2(36, 8), 12, skin)
+	var brick := Rect2(held + Vector2(-30, -6), Vector2(60, 34))
+	Paint.round_rect(ci, brick, 10, Color("e6dccb"), Color("cfc3ae"))
+	Paint.round_outline(ci, brick, 10, Color("3a2a22"), 1.8, 1.0)
+	Paint.round_rect(ci, Rect2(brick.position + Vector2(6, 6), Vector2(26, 14)), 3, Color("5c5348"), Color("3a342c"))
+	Paint.round_rect(ci, Rect2(brick.position + Vector2(9, 8), Vector2(20, 10)), 2, Color("8fb56a"), Color("6e9454"))
+	ci.draw_rect(Rect2(brick.position + Vector2(8, 24), Vector2(8, 3)), Color("3c3834"))
+	ci.draw_rect(Rect2(brick.position + Vector2(10.5, 21.5), Vector2(3, 8)), Color("3c3834"))
+	ci.draw_circle(brick.position + Vector2(46, 12), 3.5, Color("e07a5f"))
+	ci.draw_circle(brick.position + Vector2(46, 22), 3.5, Color("e2b15a"))

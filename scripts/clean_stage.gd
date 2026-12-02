@@ -153,7 +153,10 @@ func draw(canvas: CanvasItem, session, now: float) -> void:
 		_draw_bar(canvas, session)
 		return
 	# The close-up covers the mat. The piece slides in from its own spot.
-	canvas.draw_rect(Rect2(10, 130, 700, 934), Color("1d4e73"))
+	var wash := Rect2(10, 130, 700, 934)
+	canvas.draw_rect(wash, Color("2f6d68"))
+	Paint.wash(canvas, wash, Color(1, 1, 1, 0.06), 9, 5)
+	Paint.paper_grain(canvas, wash, 14, 40)
 	var part: Dictionary = session.clean_part(shown_id)
 	if phase == "spotless":
 		var rect := fitted(session, PART)
@@ -298,6 +301,10 @@ func _fresh_mask(session) -> void:
 	cleared = 0
 	var light := Color(0.52, 0.41, 0.26)
 	var dark := Color(0.29, 0.21, 0.12)
+	# Old cells crust green. Other pieces stay a brown wash.
+	if shape == "battery":
+		light = Color(0.5, 0.62, 0.34)
+		dark = Color(0.28, 0.4, 0.16)
 	for y in MASK:
 		for x in MASK:
 			var cover := _edge_cover(shape, x, y)

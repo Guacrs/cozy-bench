@@ -57,6 +57,8 @@ func take_finished() -> bool:
 
 func draw(canvas: CanvasItem, session, _now: float, dragging: bool = false) -> void:
 	canvas.draw_rect(BOARD, Color("1e6b45"))
+	Paint.wash(canvas, BOARD, Color(0.6, 0.9, 0.5, 0.05), 2, 4)
+	Paint.paper_grain(canvas, BOARD, 8, 30)
 	for i in 9:
 		var y := 220.0 + float(i) * 78.0
 		canvas.draw_line(Vector2(36, y), Vector2(684, y), Color(1, 1, 1, 0.05), 2.0)
