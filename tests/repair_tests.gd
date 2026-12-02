@@ -941,6 +941,19 @@ func _barley_in_place(devices: Array, steps: Array) -> void:
 	var adjusted := BarleyArt.adjust_layout(DataBank.load_layout(), device)
 	_expect(Reach.rect(adjusted["slots"]["slot_a"]).get_center().distance_to(BarleyArt.contact_center(device)) < 1.0, "the tester's spot is the battery contact")
 	_expect(MatParts.MAT.encloses(Reach.rect(adjusted["tray"]["part0"])) and MatParts.MAT.encloses(Reach.rect(adjusted["tray"]["discard"])), "the spare contact and the old one rest on the mat")
+	# The open console looks like the inside of a shell, not like its front: plain
+	# plastic where the face painting has its screen and buttons, and dark windows
+	# through to the front under each face part.
+	var inside := BarleyArt._load_png("barley_inside.png")
+	_expect(inside != null, "the inside of the front half is built from the shell painting")
+	if inside != null:
+		var sc := Vector2(inside.get_width(), inside.get_height()) / BarleyArt.SHELL_PX
+		for id in ["screen", "dpad", "button_coral", "button_mustard"]:
+			var at: Vector2 = Vector2(BarleyArt.HOME[id]) * sc
+			_expect(inside.get_pixelv(Vector2i(at)).get_luminance() < 0.2, "barley %s sits over a window cut through the front half" % id)
+		var plain_at := Vector2(258, 300) * sc
+		_expect(inside.get_pixelv(Vector2i(plain_at)).get_luminance() > 0.55, "the battery bay of the shell painting is filled in, so the inside is plain plastic")
+	_barley_cleaning(device, steps)
 	# Cleaning one piece and then another, of a different size, keeps the painted grime.
 	var mask := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	mask.fill(Color(1, 1, 1, 1))
@@ -963,3 +976,52 @@ func _barley_in_place(devices: Array, steps: Array) -> void:
 		for at in [Vector2(85, 345), Vector2(575, 352)]:
 			var c := plain.get_pixelv(at)
 			_expect(c.r8 + c.g8 + c.b8 > 450, "the plain paper card has no ink at %s" % at)
+
+
+## A painted piece fills its close-up edge to edge: strokes kept on the piece
+## (never on the mat beside it) clean it, the brush is wide, and Turn works.
+func _barley_cleaning(device: Dictionary, steps: Array) -> void:
+	var s = RepairSession.new(device, steps)
+	var guard := 0
+	while str(s.current_step()) != "clean" and not s.is_complete() and guard < 80:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	_expect(str(s.current_step()) == "clean", "barley reaches the cleaning close-up")
+	var stage = CleanStage.new()
+	_expect(CleanStage.BRUSH_PX >= 96.0, "the cleaning brush is at least a fingertip and a half wide")
+	_expect(Reach.big_enough(CleanStage.TURN_BUTTON, 72), "the Turn button is at least 72 px")
+	var count := 0
+	while str(s.current_step()) == "clean" and count < 8:
+		count += 1
+		stage.prepare(s)
+		stage._enter_closeup(s)
+		stage.slide = 1.0
+		var id := str(stage.shown_id)
+		s.pick_tool(s.clean_tool(id))
+		var rect: Rect2 = stage.visual_rect(s)
+		var tex := BarleyArt.texture(str(BarleyArt.FILES[id][0]))
+		var aspect := float(tex.get_width()) / float(tex.get_height())
+		_expect(absf(rect.size.x / rect.size.y - aspect) < 0.02, "barley %s is shown at its painting's shape" % id)
+		# Turned a quarter, then scrubbed only inside the turned piece.
+		stage.pointer_down(s, CleanStage.TURN_BUTTON.get_center())
+		_expect(stage.turns == 1, "Turn gives barley %s a quarter turn" % id)
+		stage.pointer_move(s, rect.get_center())
+		_expect(stage.coverage == 0.0, "a finger that pressed Turn does not wipe barley %s" % id)
+		stage.tick(1.0, s)
+		_expect(absf(stage.spin - PI * 0.5) < 0.001, "barley %s ends upright on its side" % id)
+		var half: Vector2 = stage._turned_half(rect.size)
+		var box := Rect2(rect.get_center() - half, half * 2.0).grow(-12)
+		var first := true
+		var rows := maxi(3, int(ceil(box.size.y / (CleanStage.BRUSH_PX * 0.6))) + 1)
+		for row in rows:
+			var y := lerpf(box.position.y, box.end.y, float(row) / float(rows - 1))
+			var xs := [box.position.x, box.end.x] if row % 2 == 0 else [box.end.x, box.position.x]
+			for k in 9:
+				var point := Vector2(lerpf(xs[0], xs[1], float(k) / 8.0), y)
+				if first:
+					stage.pointer_down(s, point)
+					first = false
+				else:
+					stage.pointer_move(s, point)
+		_expect(bool(s.grime_done.get(id, false)), "barley %s comes clean from strokes on the piece alone (%d%%)" % [id, int(stage.coverage * 100.0)])
+		stage.phase = "idle"
