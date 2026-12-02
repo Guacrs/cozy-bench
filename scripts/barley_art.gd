@@ -5,9 +5,9 @@ extends RefCounted
 ## The console is seen three ways. Face up when Walter hands it over and when it
 ## powers on. Face down for the take-apart: the story card sits in its bay at the
 ## top, the battery door covers the cells, and four screws hold the back shell.
-## With the back shell off, the inside of the front half shows, mirrored because
-## it is face down: the board on top, and under it the screen, cross pad and
-## buttons in their seats.
+## With the back shell off, the inside of the front half shows: plain plastic
+## walls and posts, the board on top, and under it the screen, cross pad and
+## buttons sitting in their windows (mirrored, because it is face down).
 ##
 ## Every piece is drawn at one size wherever it is: in the gadget, in flight and
 ## on the mat. HOME says where it sits in the gadget (in the painting's pixels);
@@ -278,7 +278,7 @@ static func contact_rect(device: Dictionary) -> Rect2:
 ## Builds the pictures made in code ahead of time, so turning the console
 ## over never waits on them.
 static func warm_up() -> void:
-	for file in ["barley_back.png", "part_cells_clean.png", "part_cells_dirty.png", "ui_paper_plain.png"]:
+	for file in ["barley_back.png", "barley_inside.png", "part_cells_clean.png", "part_cells_dirty.png", "ui_paper_plain.png"]:
 		texture(file)
 
 
@@ -297,16 +297,14 @@ static func draw_console(ci: CanvasItem, session, side: String, squash: float = 
 	if side == "back":
 		file = "barley_back.png"
 	elif side == "inside":
-		file = "part_open_body.png"
+		file = "barley_inside.png"
 	var tex := texture(file)
 	if tex == null:
 		return
 	var c := CONSOLE.get_center()
 	var sx := maxf(0.04, squash)
 	_shadow(ci, Rect2(c - CONSOLE.size * Vector2(sx, 1.0) * 0.5, CONSOLE.size * Vector2(sx, 1.0)), 18)
-	# The open front half is seen from behind, so its painting is mirrored.
-	var mirror := -1.0 if side == "inside" else 1.0
-	ci.draw_set_transform(c + _shake(ci), 0.0, Vector2(sx * mirror, 1.0))
+	ci.draw_set_transform(c + _shake(ci), 0.0, Vector2(sx, 1.0))
 	ci.draw_texture_rect(tex, Rect2(-CONSOLE.size * 0.5, CONSOLE.size), false)
 	_reset(ci)
 	if squash < 0.999:
@@ -319,7 +317,10 @@ static func draw_console(ci: CanvasItem, session, side: String, squash: float = 
 		var fixed := board_fixed(session)
 		for id in INSIDE_PARTS:
 			if fitted(session, id) and not skip.has("piece_%s" % id):
-				draw_id(ci, id, piece_home(id), turn_of(id), false, fixed)
+				if id == "board":
+					draw_id(ci, id, piece_home(id), turn_of(id), false, fixed)
+				else:
+					draw_back_of(ci, id, piece_home(id))
 
 
 static func _shake(ci: CanvasItem) -> Vector2:
@@ -347,6 +348,36 @@ static func draw_id(ci: CanvasItem, id: String, center: Vector2, angle: float, d
 	_shadow(ci, Rect2(-size * 0.5, size), 8)
 	ci.draw_texture_rect(tex, Rect2(-size * 0.5, size), false)
 	_reset(ci)
+
+
+## A face part seen from inside the console: its back, not its painted front.
+## The screen is a grey module with its ribbon; the cross pad and buttons are
+## dark rubber, mirrored, with the pale stem each one presses.
+static func draw_back_of(ci: CanvasItem, id: String, center: Vector2) -> void:
+	var size := mat_sprite_size(id)
+	var shake := _shake(ci)
+	if id == "screen":
+		var plate := Rect2(center - size * 0.5, size).grow(-4)
+		ci.draw_rect(Rect2(plate.position + Vector2(2, 3), plate.size), Color(0.1, 0.06, 0.03, 0.35))
+		ci.draw_rect(plate, Color("767b7f"))
+		ci.draw_rect(plate.grow(-8), Color("868c90"))
+		ci.draw_rect(plate, Color("3f4346"), false, 2.0)
+		for corner in [plate.position, Vector2(plate.end.x, plate.position.y), Vector2(plate.position.x, plate.end.y), plate.end]:
+			var c: Vector2 = corner + (plate.get_center() - corner).normalized() * 10.0
+			ci.draw_circle(c, 4.0, Color("4a4f52"))
+		var ribbon := Rect2(Vector2(plate.get_center().x - 22, plate.end.y - 18), Vector2(44, 22))
+		ci.draw_rect(ribbon, Color("d79a3c"))
+		for i in 5:
+			ci.draw_line(ribbon.position + Vector2(5 + i * 8, 3), ribbon.position + Vector2(5 + i * 8, ribbon.size.y - 2), Color("a8701f"), 1.0)
+		return
+	var tex := texture(str(FILES[id][0]))
+	if tex == null:
+		return
+	ci.draw_set_transform(center + shake, 0.0, Vector2(-1, 1))
+	ci.draw_texture_rect(tex, Rect2(-size * 0.5, size), false, Color(0.34, 0.31, 0.3))
+	_reset(ci)
+	ci.draw_circle(center, 7.0, Color("bdb3a3"))
+	ci.draw_circle(center, 7.0, Color("5a5048"), false, 1.5)
 
 
 static func board_fixed(session) -> bool:
@@ -514,6 +545,9 @@ static func _load_png(file: String) -> Image:
 	if file == "barley_back.png":
 		_png_cache[file] = _console_back()
 		return _png_cache[file]
+	if file == "barley_inside.png":
+		_png_cache[file] = _shell_inside()
+		return _png_cache[file]
 	var loaded := Image.new()
 	var bytes := FileAccess.get_file_as_bytes(DIR + file + ".bin")
 	var err := ERR_FILE_NOT_FOUND
@@ -543,20 +577,38 @@ static func _console_back() -> Image:
 	var img: Image = face.duplicate()
 	img.convert(Image.FORMAT_RGBA8)
 	img.resize(int(face.get_width() * k), int(face.get_height() * k), Image.INTERPOLATE_CUBIC)
+	# Rounded boxes (x0, y0, x1, y1, corner); a circle is a box with corner = half its size.
+	var shapes := [
+		[74, 26, 386, 232, 26], [36, 232, 170, 362, 24], [392, 64, 480, 150, 14],
+		[305, 268, 397, 360, 46], [381, 223, 473, 315, 46],
+	]
+	_plaster(img, shapes, k, Rect2i(176, 236, 124, 116))
+	img.flip_x()
+	_press_in(img, _scaled(Rect2i(168, 6, 180, 144), k), 14.0 * k, 0.22)
+	_fill_round(img, _scaled(Rect2i(186, 14, 144, 16), k), 6.0 * k, Color8(46, 32, 22))
+	_press_in(img, _scaled(Rect2i(134, 188, 248, 148), k), 12.0 * k, 0.42)
+	for x in [142, 370]:
+		_fill_round(img, _scaled(Rect2i(x - 4, 236, 8, 52), k), 3.0 * k, Color8(196, 170, 110))
+	for at in SCREWS.values():
+		var c := Vector2(at) * Vector2(515.0 / SHELL_PX.x, 403.0 / SHELL_PX.y) * k
+		_fill_disc(img, c, 17.0 * k, Color8(150, 118, 80))
+		_fill_disc(img, c, 15.0 * k, Color8(224, 206, 170))
+		_fill_disc(img, c, 10.0 * k, Color8(44, 30, 20))
+	return img
+
+
+## Covers each rounded box with plain plastic: the colour just around it, with
+## the grain of a plain patch (in the painting's own pixels) laid over it.
+static func _plaster(img: Image, shapes: Array, k: float, plain: Rect2i) -> void:
 	var src: Image = img.duplicate()
-	var patch := Rect2i(Vector2i(Vector2(176, 236) * k), Vector2i(Vector2(124, 116) * k))
+	var patch := Rect2i(Vector2i(Vector2(plain.position) * k), Vector2i(Vector2(plain.size) * k))
 	var grain_mean := Color(0, 0, 0, 0)
 	var n := 0
 	for y in range(patch.position.y, patch.end.y, 3):
 		for x in range(patch.position.x, patch.end.x, 3):
 			grain_mean += src.get_pixel(x, y)
 			n += 1
-	grain_mean /= float(n)
-	# Rounded boxes (x0, y0, x1, y1, corner); a circle is a box with corner = half its size.
-	var shapes := [
-		[74, 26, 386, 232, 26], [36, 232, 170, 362, 24], [392, 64, 480, 150, 14],
-		[305, 268, 397, 360, 46], [381, 223, 473, 315, 46],
-	]
+	grain_mean /= float(maxi(n, 1))
 	for raw in shapes:
 		var b := [raw[0] * k, raw[1] * k, raw[2] * k, raw[3] * k, raw[4] * k]
 		var base := _around(src, b, 14.0 * k)
@@ -576,17 +628,36 @@ static func _console_back() -> Image:
 				var fill := Color(base.r + grain.r * 0.55, base.g + grain.g * 0.55, base.b + grain.b * 0.55)
 				var was := img.get_pixel(x, y)
 				img.set_pixel(x, y, Color(was.lerp(fill, w), was.a))
-	img.flip_x()
-	_press_in(img, _scaled(Rect2i(168, 6, 180, 144), k), 14.0 * k, 0.22)
-	_fill_round(img, _scaled(Rect2i(186, 14, 144, 16), k), 6.0 * k, Color8(46, 32, 22))
-	_press_in(img, _scaled(Rect2i(134, 188, 248, 148), k), 12.0 * k, 0.42)
-	for x in [142, 370]:
-		_fill_round(img, _scaled(Rect2i(x - 4, 236, 8, 52), k), 3.0 * k, Color8(196, 170, 110))
-	for at in SCREWS.values():
-		var c := Vector2(at) * Vector2(515.0 / SHELL_PX.x, 403.0 / SHELL_PX.y) * k
-		_fill_disc(img, c, 17.0 * k, Color8(150, 118, 80))
-		_fill_disc(img, c, 15.0 * k, Color8(224, 206, 170))
-		_fill_disc(img, c, 10.0 * k, Color8(44, 30, 20))
+
+
+## The inside of the front half, seen from behind once the back shell is off.
+## Made from the back shell's inside painting (walls, ribs, screw posts): its
+## cell bay and card slot are filled with plain plastic, then the windows for
+## the screen, the cross pad and the two buttons are cut through to the front.
+## The window spots are HOME's, which are already mirrored for a face-down view.
+static func _shell_inside() -> Image:
+	var shell := _load_png("part_back_shell.png")
+	if shell == null:
+		return null
+	var k := 0.75
+	var img: Image = shell.duplicate()
+	img.convert(Image.FORMAT_RGBA8)
+	img.resize(int(shell.get_width() * k), int(shell.get_height() * k), Image.INTERPOLATE_CUBIC)
+	_plaster(img, [[110, 140, 390, 344, 16], [148, 6, 352, 72, 12]], k, Rect2i(150, 80, 120, 55))
+	# From the console painting's pixels to this picture's.
+	var s := Vector2(img.get_width(), img.get_height()) / SHELL_PX
+	var hole := Color8(34, 27, 22)
+	var screen := Vector2(HOME["screen"]) * s
+	var win := Vector2(236, 160) * s
+	var box := Rect2i(Vector2i(screen - win * 0.5), Vector2i(win))
+	_press_in(img, box.grow(int(6 * s.x)), 16.0 * s.x, 0.25)
+	_fill_round(img, box, 12.0 * s.x, hole)
+	for id in ["dpad", "button_coral", "button_mustard"]:
+		var c := Vector2(HOME[id]) * s
+		var r := (46.0 if id == "dpad" else 34.0) * s.x
+		var ring := Rect2i(Vector2i(c - Vector2(r + 6.0, r + 6.0)), Vector2i(Vector2(r + 6.0, r + 6.0) * 2.0))
+		_press_in(img, ring, r + 6.0, 0.25)
+		_fill_disc(img, c, r, hole)
 	return img
 
 

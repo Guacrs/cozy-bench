@@ -10,14 +10,19 @@ const BarleyArt = preload("res://scripts/barley_art.gd")
 const MatParts = preload("res://scripts/mat_parts.gd")
 
 const MASK := 80
-## The brush is round on screen whatever the piece's shape.
-const BRUSH_PX := 66.0
-## How much one pass of the brush lifts at its centre; edges lift less, so
-## the grime thins out softly instead of vanishing in hard-edged holes.
-const STRENGTH := 0.72
+## The brush is round on screen whatever the piece's shape: about a fingertip
+## and a half, so a few passes cover a piece.
+const BRUSH_PX := 104.0
+## How much one pass lifts. The middle of the brush lifts fully; only the outer
+## rim is softer, so the grime still thins out without hard-edged holes.
+const STRENGTH := 0.8
+const SOFT_RIM := 0.45
 ## Once this much is clean the last specks wipe away by themselves, so nobody
 ## hunts for a stray pixel in a corner.
-const CLEAR_AT := 0.93
+const CLEAR_AT := 0.9
+## The Turn button, top right of the close-up, above the piece.
+const TURN_BUTTON := Rect2(578, 146, 128, 72)
+const TURN_TIME := 0.22
 const PART := Rect2(50, 230, 620, 520)
 const BAR := Rect2(36, 900, 648, 44)
 const LABEL := Rect2(36, 856, 648, 36)
@@ -36,6 +41,14 @@ var cleared := 0
 ## Where the last stamp landed, so a fast swipe still wipes a continuous stripe.
 var last_point := Vector2.INF
 var tex_stale := false
+## Mask pixels that count toward "clean": the ones mostly inside the piece.
+var counted := PackedByteArray()
+## Quarter turns the player has given the piece, and the angle it is drawn at
+## now (it eases toward the turns).
+var turns := 0
+var spin := 0.0
+## True while the finger that pressed Turn is still down, so it never wipes.
+var on_turn := false
 ## True on a gadget with painted pieces (the Barley Brick): the close-up shows
 ## the painting, dirty on top of clean, instead of the drawn shape.
 var painted := false
@@ -54,6 +67,9 @@ func reset() -> void:
 	solid = 0
 	cleared = 0
 	painted = false
+	turns = 0
+	spin = 0.0
+	counted = PackedByteArray()
 
 
 func wants_draw() -> bool:
@@ -78,6 +94,8 @@ func prepare(session) -> void:
 func tick(delta: float, session) -> void:
 	prepare(session)
 	sparkle += delta
+	var aim := float(turns) * PI * 0.5
+	spin = move_toward(spin, aim, delta * PI * 0.5 / TURN_TIME)
 	if phase == "overview":
 		phase_left -= delta
 		if phase_left <= 0.0:
@@ -105,6 +123,13 @@ func pointer_down(session, point: Vector2) -> String:
 		slide = 1.0
 	if shown_id == "":
 		return ""
+	on_turn = TURN_BUTTON.has_point(point)
+	if on_turn:
+		turns = (turns + 1) % 4
+		if turns == 0:
+			spin -= TAU
+		last_point = Vector2.INF
+		return ""
 	var part: Dictionary = session.clean_part(shown_id)
 	var need := str(part.get("tool", "sponge"))
 	if str(session.tool) != need:
@@ -117,7 +142,7 @@ func pointer_down(session, point: Vector2) -> String:
 
 
 func pointer_move(session, point: Vector2) -> void:
-	if phase != "closeup" or shown_id == "":
+	if phase != "closeup" or shown_id == "" or on_turn:
 		return
 	var part: Dictionary = session.clean_part(shown_id)
 	if str(session.tool) != str(part.get("tool", "sponge")):
@@ -165,14 +190,45 @@ func draw(canvas: CanvasItem, session, now: float) -> void:
 	var part: Dictionary = session.clean_part(shown_id)
 	if phase == "spotless":
 		var rect := fitted(session, PART)
-		_draw_piece(canvas, part, rect, false)
+		var mid := rect.get_center()
+		var still: Vector2 = canvas.get_meta("barley_shake") if canvas.has_meta("barley_shake") else Vector2.ZERO
+		canvas.draw_set_transform(still + mid, spin, Vector2.ONE)
+		_draw_piece(canvas, part, Rect2(rect.position - mid, rect.size), false)
+		canvas.draw_set_transform(still, 0.0, Vector2.ONE)
 		_draw_sparkles(canvas, now)
-		Paint.text_center(canvas, Rect2(PART.position.x, rect.position.y - 84, PART.size.x, 64), "Spotless!", 48, Color("f6ebd7"), true)
+		Paint.text_center(canvas, Rect2(PART.position.x, mid.y - _turned_half(rect.size).y - 84, PART.size.x, 64), "Spotless!", 48, Color("f6ebd7"), true)
 	else:
 		var rect := visual_rect(session)
-		_draw_piece(canvas, part, rect, true)
-		Paint.text_center(canvas, Rect2(rect.position.x, rect.end.y + 12, rect.size.x, 32), str(part.get("name", "")), 22, Color("f6ebd7"), true)
+		var c := rect.get_center()
+		var shake: Vector2 = canvas.get_meta("barley_shake") if canvas.has_meta("barley_shake") else Vector2.ZERO
+		canvas.draw_set_transform(shake + c, spin * slide, Vector2.ONE)
+		_draw_piece(canvas, part, Rect2(rect.position - c, rect.size), true)
+		canvas.draw_set_transform(shake, 0.0, Vector2.ONE)
+		var reach := _turned_half(rect.size)
+		Paint.text_center(canvas, Rect2(c.x - 200, c.y + reach.y + 12, 400, 32), str(part.get("name", "")), 22, Color("f6ebd7"), true)
+		if phase == "closeup" and slide >= 1.0:
+			_draw_turn_button(canvas)
 	_draw_bar(canvas, session)
+
+
+## Half the on-screen box of the piece at its current angle.
+func _turned_half(size: Vector2) -> Vector2:
+	var a := absf(sin(spin))
+	var b := absf(cos(spin))
+	return Vector2(size.x * b + size.y * a, size.x * a + size.y * b) * 0.5
+
+
+func _draw_turn_button(canvas: CanvasItem) -> void:
+	var r := TURN_BUTTON
+	Paint.round_rect(canvas, r, 18, Color("f6edd8"), Color("e7d3b4"))
+	Paint.round_outline(canvas, r, 18, Color("3a2a22"), 2.0)
+	var c := r.position + Vector2(34, r.size.y * 0.5)
+	var ink := Color("3a2a22")
+	canvas.draw_arc(c, 15, -PI * 0.3, PI * 1.25, 20, ink, 4.0, true)
+	var end := PI * 1.25
+	var tip := c + Vector2(cos(end), sin(end)) * 15.0
+	Paint.arrow_head(canvas, tip, Vector2(-sin(end), cos(end)) * -1.0, 10, ink)
+	Paint.text_center(canvas, Rect2(r.position + Vector2(56, 0), Vector2(r.size.x - 64, r.size.y)), "Turn", 20, ink, true)
 
 
 func visual_rect(session) -> Rect2:
@@ -187,7 +243,8 @@ func visual_rect(session) -> Rect2:
 ## short, a lens stays round.
 func fitted(session, box: Rect2) -> Rect2:
 	var natural := _natural_size(session, shown_id)
-	var k := minf(box.size.x / natural.x, box.size.y / natural.y)
+	# Fits whichever way it is turned, so turning never changes its size.
+	var k := minf(minf(box.size.x / natural.x, box.size.y / natural.y), minf(box.size.x / natural.y, box.size.y / natural.x))
 	var size := natural * k
 	return Rect2(box.get_center() - size * 0.5, size)
 
@@ -195,6 +252,12 @@ func fitted(session, box: Rect2) -> Rect2:
 func _natural_size(session, id: String) -> Vector2:
 	var part: Dictionary = session.clean_part(id)
 	var shape := str(part.get("shape", "panel"))
+	# A painted piece is shown upright at the painting's own proportions, so the
+	# wipe mask lines up with the painting edge to edge.
+	if BarleyArt.is_barley(session.device) and BarleyArt.has_grimy(id):
+		var tex := BarleyArt.texture(str(BarleyArt.FILES[id][0]))
+		if tex != null:
+			return Vector2(tex.get_width(), tex.get_height())
 	if shape in ["lens", "ring", "button", "screw"]:
 		return Vector2.ONE
 	var spot := MatParts.rect_of(MatParts.by_id(session.device, id))
@@ -230,6 +293,8 @@ func _enter_overview(session) -> void:
 		return
 	shown_id = id
 	_fresh_mask(session)
+	turns = 0
+	spin = 0.0
 	phase = "overview"
 	phase_left = 0.85
 	slide = 0.0
@@ -254,7 +319,10 @@ func _stamp(session, point: Vector2) -> void:
 	var rect := visual_rect(session)
 	if rect.size.x < 1.0 or rect.size.y < 1.0:
 		return
-	var local := (point - rect.position) / rect.size
+	# Undo the piece's turn, so the brush lands where it looks like it does.
+	var c := rect.get_center()
+	var p := c + (point - c).rotated(-spin)
+	var local := (p - rect.position) / rect.size
 	var mx := local.x * MASK
 	var my := local.y * MASK
 	var rx := BRUSH_PX / rect.size.x * MASK
@@ -265,14 +333,14 @@ func _stamp(session, point: Vector2) -> void:
 			var d := Vector2((x + 0.5 - mx) / rx, (y + 0.5 - my) / ry).length()
 			if d > 1.0:
 				continue
-			var c := mask.get_pixel(x, y)
-			if c.a <= 0.0:
+			var px := mask.get_pixel(x, y)
+			if px.a <= 0.0:
 				continue
-			var was := c.a
-			c.a = maxf(0.0, c.a - STRENGTH * (1.0 - d * d))
-			mask.set_pixel(x, y, c)
+			var was := px.a
+			px.a = maxf(0.0, px.a - STRENGTH * clampf((1.0 - d) / SOFT_RIM, 0.0, 1.0))
+			mask.set_pixel(x, y, px)
 			changed = true
-			if was >= 0.06 and c.a < 0.06:
+			if was >= 0.06 and px.a < 0.06 and counted[y * MASK + x] == 1:
 				cleared += 1
 	if not changed:
 		return
@@ -307,6 +375,14 @@ func _fresh_mask(session) -> void:
 	mask = Image.create(MASK, MASK, false, Image.FORMAT_RGBA8)
 	solid = 0
 	cleared = 0
+	counted = PackedByteArray()
+	counted.resize(MASK * MASK)
+	# A painted piece's grime follows the painting's own outline.
+	var art: Image = null
+	if painted:
+		var loaded = BarleyArt._load_png(str(BarleyArt.FILES[shown_id][0]))
+		if loaded is Image:
+			art = loaded
 	var light := Color(0.52, 0.41, 0.26)
 	var dark := Color(0.29, 0.21, 0.12)
 	# Old cells crust green. Other pieces stay a brown wash.
@@ -315,7 +391,7 @@ func _fresh_mask(session) -> void:
 		dark = Color(0.28, 0.4, 0.16)
 	for y in MASK:
 		for x in MASK:
-			var cover := _edge_cover(shape, x, y)
+			var cover := _art_cover(art, x, y) if art != null else _edge_cover(shape, x, y)
 			if cover <= 0.0:
 				mask.set_pixel(x, y, Color(0, 0, 0, 0))
 				continue
@@ -327,6 +403,7 @@ func _fresh_mask(session) -> void:
 			mask.set_pixel(x, y, col)
 			if cover >= 0.5:
 				solid += 1
+				counted[y * MASK + x] = 1
 	mask_tex = ImageTexture.create_from_image(mask)
 	coverage = 0.0
 	if painted:
@@ -342,6 +419,19 @@ func _edge_cover(shape: String, x: int, y: int) -> float:
 			if _inside_at(shape, Vector2(x + 0.25 + sx * 0.5, y + 0.25 + sy * 0.5)):
 				hits += 1
 	return hits / 4.0
+
+
+## How much of a mask pixel the painting covers (its alpha, 3x3 samples).
+func _art_cover(art: Image, x: int, y: int) -> float:
+	var w := art.get_width()
+	var h := art.get_height()
+	var sum := 0.0
+	for sy in 3:
+		for sx in 3:
+			var u := (float(x) + (0.5 + sx) / 3.0) / float(MASK)
+			var v := (float(y) + (0.5 + sy) / 3.0) / float(MASK)
+			sum += art.get_pixel(clampi(int(u * w), 0, w - 1), clampi(int(v * h), 0, h - 1)).a
+	return sum / 9.0
 
 
 ## Smooth value noise in 0..1.
