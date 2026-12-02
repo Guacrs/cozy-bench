@@ -393,12 +393,13 @@ func _press(point: Vector2) -> void:
 			_begin_twist(id)
 		else:
 			_seat_screw(id)
-	elif hit == "shell":
+	elif hit == "shell" or hit.begins_with("lift_"):
 		if step == "open_shell" and session.tool != "pry":
 			_slip("The lid is clipped shut. Pick up the pry tool first.")
 			return
 		gesture = "pry" if step == "open_shell" else "close"
-		gesture_id = hit
+		# A painted gadget's pieces come off in any order: pry the one touched.
+		gesture_id = hit.trim_prefix("lift_") if hit.begins_with("lift_") else hit
 	elif hit.begins_with("probe_"):
 		_probe(hit.trim_prefix("probe_"))
 	elif hit.begins_with("broken_"):
@@ -513,8 +514,9 @@ func _move(from: Vector2, to: Vector2) -> void:
 			_scrub(from, to)
 		"pry":
 			if gesture_start.distance_to(to) >= PRY_DISTANCE:
+				var touched := gesture_id
 				_end_gesture()
-				var cover: Dictionary = MatParts.next_panel(session)
+				var cover: Dictionary = MatParts.next_panel(session) if touched == "shell" else MatParts.by_id(device, touched)
 				if not cover.is_empty() and session.lift_panel(str(cover.get("id", ""))):
 					_progress_made()
 					var cover_id := str(cover.get("id", ""))
@@ -1284,9 +1286,8 @@ func _instruction() -> Dictionary:
 			return {"verb": "LIFT", "text": "Lift off the cracked %s: hold the suction cup on it, then pull." % _face_name()}
 		"open_shell":
 			if BarleyArt.is_barley(device):
-				var off: Dictionary = MatParts.next_panel(session)
-				if not off.is_empty():
-					return {"verb": "LIFT", "text": "Take the %s off: pry tool, then drag it away from the console." % str(off.get("name", "piece")).to_lower()}
+				if not MatParts.next_panel(session).is_empty():
+					return {"verb": "LIFT", "text": "Take the pieces off, any order that's free: pry tool, then drag one away from the console."}
 			return {"verb": "PRY", "text": "Pry the lid open: pry tool, then drag on the case."}
 		"battery_out":
 			return {"verb": "SLIDE", "text": "Battery out first: drag it out of its bay."}
@@ -1333,9 +1334,8 @@ func _instruction() -> Dictionary:
 			return {"verb": "DRAG", "text": "Set the %s on its spot." % str(device["sticker"].get("name", "badge"))}
 		"close_shell":
 			if BarleyArt.is_barley(device):
-				var back: Dictionary = MatParts.next_return(session)
-				if not back.is_empty():
-					return {"verb": "DRAG", "text": "Put the %s back: drag it onto the console. Last off goes on first." % str(back.get("name", "piece")).to_lower()}
+				if not MatParts.next_return(session).is_empty():
+					return {"verb": "DRAG", "text": "Put the pieces back: drag one onto the console. Pieces underneath go in first."}
 			return {"verb": "SWIPE", "text": "All fixed inside. Swipe the lid shut."}
 		"rescrew":
 			return {"verb": "TWIST", "text": "Screws back in: tap one in the dish, then twist it home.  (%d left)" % _count_false(session.screws_in)}
