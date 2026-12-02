@@ -43,9 +43,15 @@ if ! grep -q "COZY_BENCH_READY devices=15" "$LOG"; then
   grep -i -E "godot|cozy|AndroidRuntime" "$LOG" | tail -120
   exit 1
 fi
+if ! grep -q "COZY_BENCH_ART 720" "$LOG"; then
+  echo "Painted bench PNG did not decode in the installed APK"
+  grep -i -E "godot|cozy|Painted|AndroidRuntime" "$LOG" | tail -120
+  exit 1
+fi
 PID="$(adb shell pidof "$PKG" | tr -d '\r')"
 if [[ -z "$PID" ]]; then
   echo "Process exited after launch"
   exit 1
 fi
 echo "Launch OK pid=$PID"
+bash "$(dirname "$0")/emulator_capture.sh" "$APK"

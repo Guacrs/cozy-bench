@@ -112,6 +112,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-snapshot-save -no-boot-anim -no-audio -gpu swiftshader_indirect -no-metrics
           script: bash ci/emulator_smoke.sh build/cozy-bench-debug.apk
+      - name: Upload installed-APK screencaps
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-screencaps
+          path: build/captures/*.png
+          if-no-files-found: ignore
 
   export-arm64-release:
     name: Export arm64 release APK
@@ -164,6 +171,7 @@ jobs:
           BYTES="$(stat -c%s build/cozy-bench-arm64-release.apk)"
           echo "SLIM_APK_BYTES=${BYTES}"
           echo "SLIM_APK_MIB=$(python3 -c "print(round(${BYTES}/1024/1024, 2))")"
+          python3 -c "import sys; sys.exit(0 if ${BYTES} < 25 * 1024 * 1024 else 1)"
       - name: Upload slim APK
         uses: actions/upload-artifact@v4
         with:

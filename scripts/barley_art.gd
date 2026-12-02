@@ -68,8 +68,30 @@ static func texture(file: String) -> Texture2D:
 	if file.is_empty():
 		return null
 	if not _tex.has(file):
-		_tex[file] = load(DIR + file)
-	return _tex[file]
+		var img := _load_png(file)
+		_tex[file] = ImageTexture.create_from_image(img) if img != null else null
+	var tex = _tex[file]
+	return tex if tex is Texture2D else null
+
+
+## A torn paper card. Large panels use the painted dialogue card; a missing
+## texture falls back to a cream panel with an ink edge.
+static func paper_style(pad: int = 24) -> StyleBox:
+	var tex := texture("ui_dialogue_card.png")
+	if tex == null:
+		var flat := StyleBoxFlat.new()
+		flat.bg_color = Color("f6ebd7")
+		flat.set_corner_radius_all(18)
+		flat.border_color = Color("3a2a22")
+		flat.set_border_width_all(3)
+		flat.set_content_margin_all(pad)
+		return flat
+	var style := StyleBoxTexture.new()
+	style.texture = tex
+	# Keep the torn edge, the leaf and the heart in the corners.
+	style.set_texture_margin_all(48)
+	style.set_content_margin_all(pad)
+	return style
 
 
 static func has_grimy(id: String) -> bool:
@@ -335,15 +357,28 @@ static func _mask_alpha(mask: Image, u: float, v: float) -> float:
 	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
 
 
+## Decode the original PNG. Godot's lossless import is WebP inside a .ctex, and
+## the arm64 release engine is built with the WebP module off, so load() draws
+## nothing on that phone. An imported PNG's source is also left out of the APK
+## even with an include filter, so each painting is packed again as a .png.bin
+## sidecar, which the PNG decoder in that engine can read.
 static func _load_png(file: String) -> Image:
 	if file.is_empty():
 		return null
-	if not _png_cache.has(file):
-		var loaded := Image.new()
-		var err := loaded.load_png_from_buffer(FileAccess.get_file_as_bytes(DIR + file))
-		_png_cache[file] = loaded if err == OK else null
-	var cached = _png_cache[file]
-	return cached if cached is Image else null
+	if _png_cache.has(file):
+		var cached = _png_cache[file]
+		return cached if cached is Image else null
+	var loaded := Image.new()
+	var bytes := FileAccess.get_file_as_bytes(DIR + file + ".bin")
+	var err := ERR_FILE_NOT_FOUND
+	if bytes.size() > 8:
+		err = loaded.load_png_from_buffer(bytes)
+	if err != OK:
+		push_warning("Painted PNG did not decode: %s" % file)
+		_png_cache[file] = null
+		return null
+	_png_cache[file] = loaded
+	return loaded
 
 
 static func _fit(tex: Texture2D, box: Rect2) -> Rect2:

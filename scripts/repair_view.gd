@@ -1105,6 +1105,7 @@ func _build_offer() -> void:
 	go.add_theme_color_override("font_hover_color", CREAM)
 	go.pressed.connect(_start_polish)
 	buttons.add_child(go)
+	_painted_card(offer)
 
 
 func _result_text() -> String:
@@ -2603,16 +2604,13 @@ func _build_intro() -> void:
 	go.text = "Let's fix it"
 	go.custom_minimum_size = Vector2(260, 72)
 	go.size_flags_horizontal = SIZE_SHRINK_CENTER
-	go.add_theme_stylebox_override("normal", _primary_box(Color("e07a5f")))
-	go.add_theme_stylebox_override("hover", _primary_box(Color("e07a5f").lightened(0.1)))
-	go.add_theme_stylebox_override("pressed", _primary_box(Color("e07a5f").darkened(0.15)))
-	go.add_theme_color_override("font_color", CREAM)
-	go.add_theme_color_override("font_hover_color", CREAM)
+	go.add_theme_font_override("font", Paint.bold())
 	go.pressed.connect(func() -> void:
 		audio.play("ui")
 		_dismiss_intro()
 	)
 	box.add_child(go)
+	_painted_card(intro)
 
 
 ## The owner's note that comes with each gadget. Text comes from the device JSON.

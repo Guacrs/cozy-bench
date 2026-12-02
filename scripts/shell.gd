@@ -9,6 +9,8 @@ const DeviceThumb = preload("res://scripts/device_thumb.gd")
 const Paint = preload("res://scripts/paint.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const BenchDecor = preload("res://scripts/bench_decor.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
+const CaptureRun = preload("res://scripts/capture_run.gd")
 
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
@@ -36,6 +38,7 @@ var decor_grid: GridContainer
 var coin_labels: Array = []
 var current_device_id := ""
 var current_day := 1
+var capture_run = null
 
 
 func _ready() -> void:
@@ -55,8 +58,20 @@ func _ready() -> void:
 		view.next_requested.connect(_open_next)
 		add_child(view)
 	repair = repair_flat
+	var bench := BarleyArt.texture("bench_bg.png")
+	print("COZY_BENCH_ART %d" % (0 if bench == null else bench.get_width()))
+	print("COZY_BENCH_USER %s" % OS.get_user_data_dir())
 	print("COZY_BENCH_READY devices=%d" % Catalog.devices.size())
 	_show_menu()
+	capture_run = CaptureRun.new()
+	if capture_run.armed():
+		capture_run.attach(self)
+		print("CAPTURE_ARMED")
+
+
+func _process(_delta: float) -> void:
+	if capture_run != null and capture_run.active:
+		capture_run.tick()
 
 
 ## Android Back (and Esc on a desktop) steps back one screen; only the title screen quits.
@@ -88,22 +103,19 @@ func _build_menu() -> void:
 	menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(menu)
 	var column := VBoxContainer.new()
-	column.position = Vector2(72, 80)
-	column.custom_minimum_size = Vector2(560, 0)
-	column.add_theme_constant_override("separation", 14)
+	column.position = Vector2(40, 48)
+	column.custom_minimum_size = Vector2(640, 0)
+	column.add_theme_constant_override("separation", 16)
 	menu.add_child(column)
-	var title := _label("Cozy Bench", 76, CREAM, true)
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
-	title.add_theme_constant_override("shadow_offset_y", 5)
-	column.add_child(title)
-	column.add_child(_label("Fix tired little gaming gadgets for the folks who love them.", 21, Color("ffd9a0")))
-	column.add_child(_spacer(4))
-	var how := PanelContainer.new()
-	how.add_theme_stylebox_override("panel", _soft_panel(Color(0.98, 0.93, 0.85, 0.94)))
-	column.add_child(how)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", BarleyArt.paper_style(28))
+	column.add_child(card)
 	var how_box := VBoxContainer.new()
-	how_box.add_theme_constant_override("separation", 6)
-	how.add_child(how_box)
+	how_box.add_theme_constant_override("separation", 8)
+	card.add_child(how_box)
+	how_box.add_child(_label("Cozy Bench", 60, INK, true))
+	how_box.add_child(_label("Fix tired little gaming gadgets for the folks who love them.", 20, Color("6b4a32")))
+	how_box.add_child(_spacer(4))
 	how_box.add_child(_label("How it works", 22, INK, true))
 	for line in [
 		"1.  Each day, a few gadgets arrive with a note from their owner.",
@@ -111,23 +123,24 @@ func _build_menu() -> void:
 		"3.  Earn coins for tools and bench treats in the Workshop.",
 	]:
 		how_box.add_child(_label(line, 19, INK))
-	column.add_child(_spacer(2))
-	var play := _big_button("Play", Color("e07a5f"))
+	var play := _big_button("Play")
 	play.pressed.connect(_show_select)
 	column.add_child(play)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	column.add_child(row)
 	var work := _wide_button("Workshop")
-	work.custom_minimum_size = Vector2(203, 72)
+	work.size_flags_horizontal = SIZE_EXPAND_FILL
+	work.custom_minimum_size = Vector2(0, 72)
 	work.pressed.connect(_show_workshop)
 	row.add_child(work)
 	var shop_button := _wide_button("Shop & Settings")
-	shop_button.custom_minimum_size = Vector2(203, 72)
+	shop_button.size_flags_horizontal = SIZE_EXPAND_FILL
+	shop_button.custom_minimum_size = Vector2(0, 72)
 	shop_button.pressed.connect(_show_shop)
 	row.add_child(shop_button)
 	var pill := _coin_pill()
-	pill.position = Vector2(560, 24)
+	pill.position = Vector2(520, 16)
 	menu.add_child(pill)
 
 
@@ -138,15 +151,13 @@ func _build_select() -> void:
 	select_screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	select_screen.visible = false
 	add_child(select_screen)
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	dim.color = Color(0.1, 0.07, 0.05, 0.5)
-	dim.mouse_filter = MOUSE_FILTER_IGNORE
-	select_screen.add_child(dim)
 	var column := _screen_column(select_screen)
+	var header_card := PanelContainer.new()
+	header_card.add_theme_stylebox_override("panel", BarleyArt.paper_style(12))
+	column.add_child(header_card)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 16)
-	column.add_child(header)
+	header_card.add_child(header)
 	var back := Button.new()
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(120, 72)
@@ -156,9 +167,9 @@ func _build_select() -> void:
 	titles.size_flags_horizontal = SIZE_EXPAND_FILL
 	titles.add_theme_constant_override("separation", 0)
 	header.add_child(titles)
-	select_title = _label("Day 1", 32, CREAM, true)
+	select_title = _label("Day 1", 32, INK, true)
 	titles.add_child(select_title)
-	select_progress = _label("", 18, Color("ffd9a0"))
+	select_progress = _label("", 18, Color("6b4a32"))
 	select_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(select_progress)
 	header.add_child(_coin_pill())
@@ -175,7 +186,7 @@ func _build_select() -> void:
 	cards_row.size_flags_horizontal = SIZE_EXPAND_FILL
 	cards_row.add_theme_constant_override("separation", 16)
 	scroll.add_child(cards_row)
-	select_status = _label("", 19, Color("ffd9a0"))
+	select_status = _desk_label("", 19)
 	select_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	select_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(select_status)
@@ -193,9 +204,9 @@ func _fill_days() -> void:
 		tab.text = "Day %d%s" % [day, "  · done" if done else ("" if is_open else "  · locked")]
 		if day == current_day:
 			for state in ["normal", "hover", "pressed", "focus"]:
-				tab.add_theme_stylebox_override(state, ThemeFactory.box(Color("e07a5f"), 18))
-			tab.add_theme_color_override("font_color", CREAM)
-			tab.add_theme_color_override("font_hover_color", CREAM)
+				tab.add_theme_stylebox_override(state, ThemeFactory.box(Color("f0d7a4"), 18))
+			tab.add_theme_color_override("font_color", INK)
+			tab.add_theme_color_override("font_hover_color", INK)
 		elif not is_open:
 			tab.modulate = Color(1, 1, 1, 0.55)
 		var d: int = day
@@ -244,6 +255,8 @@ func _device_card(device: Dictionary) -> Control:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(0, 250)
 	button.size_flags_horizontal = SIZE_EXPAND_FILL
+	for state in ["normal", "hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(state, BarleyArt.paper_style(12))
 	var device_id := str(device.get("id", ""))
 	var repaired: bool = Progress.is_complete(device_id)
 	var missing := Workshop.missing_tools(device, Progress.owned)
@@ -305,15 +318,13 @@ func _build_workshop() -> void:
 	workshop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	workshop.visible = false
 	add_child(workshop)
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	dim.color = Color(0.1, 0.07, 0.05, 0.5)
-	dim.mouse_filter = MOUSE_FILTER_IGNORE
-	workshop.add_child(dim)
 	var column := _screen_column(workshop)
+	var header_card := PanelContainer.new()
+	header_card.add_theme_stylebox_override("panel", BarleyArt.paper_style(12))
+	column.add_child(header_card)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 16)
-	column.add_child(header)
+	header_card.add_child(header)
 	var back := Button.new()
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(120, 72)
@@ -323,8 +334,8 @@ func _build_workshop() -> void:
 	titles.size_flags_horizontal = SIZE_EXPAND_FILL
 	titles.add_theme_constant_override("separation", 0)
 	header.add_child(titles)
-	titles.add_child(_label("Workshop", 32, CREAM, true))
-	titles.add_child(_label("Spend coins on tools and bench treats.", 18, Color("ffd9a0")))
+	titles.add_child(_label("Workshop", 32, INK, true))
+	titles.add_child(_label("Spend coins on tools and bench treats.", 18, Color("6b4a32")))
 	header.add_child(_coin_pill())
 	# Portrait: tools on top, bench treats below, all in one scrolling column.
 	var scroll := ScrollContainer.new()
@@ -341,13 +352,13 @@ func _build_workshop() -> void:
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
 	body.add_child(right)
-	right.add_child(_label("Bench treats", 22, CREAM, true))
+	right.add_child(_desk_label("Bench treats", 22))
 	decor_grid = GridContainer.new()
 	decor_grid.columns = 4
 	decor_grid.add_theme_constant_override("h_separation", 12)
 	decor_grid.add_theme_constant_override("v_separation", 12)
 	right.add_child(decor_grid)
-	workshop_status = _label("", 19, Color("ffd9a0"))
+	workshop_status = _desk_label("", 19)
 	workshop_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	workshop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(workshop_status)
@@ -358,7 +369,7 @@ func _fill_workshop() -> void:
 		child.queue_free()
 	for child in decor_grid.get_children():
 		child.queue_free()
-	tools_box.add_child(_label("Tools", 22, CREAM, true))
+	tools_box.add_child(_desk_label("Tools", 22))
 	for entry in Catalog.shop.get("tools", []):
 		tools_box.add_child(_shop_card(entry, Vector2(0, 140), true))
 	for entry in Catalog.shop.get("decor", []):
@@ -372,6 +383,8 @@ func _shop_card(entry: Dictionary, card_size: Vector2, is_tool: bool) -> Control
 	var in_use: bool = Progress.decor.get(str(entry.get("spot", "")), "") == id
 	var button := Button.new()
 	button.custom_minimum_size = card_size
+	for state in ["normal", "hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(state, BarleyArt.paper_style(10))
 	button.pressed.connect(func() -> void: _shop_pressed(entry))
 	var box := BoxContainer.new()
 	box.vertical = not is_tool
@@ -494,6 +507,7 @@ func _build_shop() -> void:
 	column.add_child(toggles)
 	var mute := CheckBox.new()
 	mute.text = "Mute"
+	mute.custom_minimum_size = Vector2(160, 72)
 	mute.button_pressed = Progress.muted
 	mute.toggled.connect(func(on: bool) -> void:
 		Progress.muted = on
@@ -502,6 +516,7 @@ func _build_shop() -> void:
 	toggles.add_child(mute)
 	var shake := CheckBox.new()
 	shake.text = "Gentle screen shake"
+	shake.custom_minimum_size = Vector2(280, 72)
 	shake.button_pressed = Progress.shake
 	shake.toggled.connect(func(on: bool) -> void:
 		Progress.shake = on
@@ -683,18 +698,8 @@ func _kind_label(kind: String) -> String:
 			return "Gadget"
 
 
-func _soft_panel(color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(24)
-	style.shadow_color = Color(0, 0, 0, 0.3)
-	style.shadow_size = 16
-	style.shadow_offset = Vector2(0, 6)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 20
-	style.content_margin_bottom = 20
-	return style
+func _soft_panel(_color: Color) -> StyleBox:
+	return BarleyArt.paper_style(24)
 
 
 func _label(text: String, font_size: int, color: Color, use_bold: bool = false) -> Label:
@@ -711,21 +716,25 @@ func _label(text: String, font_size: int, color: Color, use_bold: bool = false) 
 func _wide_button(text: String) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(420, 72)
+	button.custom_minimum_size = Vector2(0, 72)
+	button.size_flags_horizontal = SIZE_EXPAND_FILL
 	return button
 
 
-func _big_button(text: String, color: Color) -> Button:
+## Same cream ink button as Back, Hint and Reset on the bench.
+func _big_button(text: String) -> Button:
 	var button := _wide_button(text)
-	button.custom_minimum_size = Vector2(420, 80)
+	button.custom_minimum_size = Vector2(0, 80)
 	button.add_theme_font_override("font", Paint.bold())
 	button.add_theme_font_size_override("font_size", 30)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var box := ThemeFactory.box(color.lightened(0.08 if state == "hover" else 0.0).darkened(0.15 if state == "pressed" else 0.0), 20)
-		button.add_theme_stylebox_override(state, box)
-	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(key, CREAM)
 	return button
+
+
+func _desk_label(text: String, font_size: int) -> Label:
+	var label := _label(text, font_size, CREAM, true)
+	label.add_theme_color_override("font_shadow_color", INK)
+	label.add_theme_constant_override("shadow_outline_size", 6)
+	return label
 
 
 func _spacer(height: float) -> Control:

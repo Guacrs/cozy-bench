@@ -805,6 +805,20 @@ func _barley_scatter(devices: Array) -> void:
 	_expect(_seat_is_empty(shell, Vector2(350, 300)), "the open shell has no coral button painted in")
 	_expect(_seat_is_empty(shell, Vector2(420, 260)), "the open shell has no mustard button painted in")
 	_expect(_seat_is_empty(shell, Vector2(248, 307)), "the open shell has no board painted in")
+	var painted := BarleyArt.texture("bench_bg.png")
+	_expect(painted != null and painted.get_width() == 720 and painted.get_height() == 1280, "the bench painting decodes from PNG bytes")
+	var raw := FileAccess.get_file_as_bytes("res://art/barley/bench_bg.png.bin")
+	var decoded := Image.new()
+	_expect(raw.size() > 8 and decoded.load_png_from_buffer(raw) == OK, "the export sidecar is the original PNG, not a ctex")
+	var grimy := BarleyArt.texture("part_back_shell_grimy.png")
+	_expect(grimy != null and grimy.get_width() > 8, "a grimy part decodes for the wipe")
+	var mask := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	mask.fill(Color(1, 1, 1, 1))
+	BarleyArt.prepare_wipe("back_cover", mask)
+	var preset := FileAccess.get_file_as_string("res://export_presets.cfg")
+	_expect(preset.find("art/barley/*.png.bin") >= 0, "the Android export packs the painted PNG sidecars")
+	var menu := FileAccess.get_file_as_string("res://scripts/shell.gd")
+	_expect(menu.find("paper_style") >= 0, "the front screens use the painted paper cards")
 
 
 func _mostly_mat(bench: Image, spot: Rect2) -> bool:
