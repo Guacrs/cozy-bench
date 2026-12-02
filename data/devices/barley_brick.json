@@ -116,119 +116,128 @@
   "mat_parts": [
     {
       "id": "cartridge",
+      "after": [],
       "name": "Story Card",
       "shape": "shell",
       "role": "panel",
       "color": "d9c7a6",
       "slot": {
-        "x": 559,
-        "y": 516,
-        "w": 100,
-        "h": 106
+        "x": 572,
+        "y": 336,
+        "w": 104,
+        "h": 110
       }
     },
     {
       "id": "battery_door",
+      "after": [],
       "name": "Battery Door",
       "shape": "door",
       "role": "panel",
       "color": "d4cbb8",
       "slot": {
-        "x": 382,
-        "y": 630,
-        "w": 72,
-        "h": 93
+        "x": 536,
+        "y": 470,
+        "w": 152,
+        "h": 96
       }
     },
     {
       "id": "batteries",
+      "after": ["battery_door"],
       "name": "Cells",
       "shape": "battery",
       "role": "panel",
       "color": "d9d3c6",
       "slot": {
-        "x": 149,
-        "y": 307,
-        "w": 90,
-        "h": 114
+        "x": 96,
+        "y": 512,
+        "w": 124,
+        "h": 96
       }
     },
     {
       "id": "back_cover",
+      "after": ["cartridge", "batteries"],
       "name": "Back Shell",
       "shape": "cover",
       "role": "panel",
       "color": "cfc3ae",
       "slot": {
-        "x": 81,
-        "y": 603,
-        "w": 282,
-        "h": 233
+        "x": 36,
+        "y": 626,
+        "w": 284,
+        "h": 236
       }
     },
     {
       "id": "board",
+      "after": ["back_cover"],
       "name": "Board",
       "shape": "board",
       "role": "panel",
       "color": "2f6b4f",
       "slot": {
-        "x": 540,
-        "y": 349,
-        "w": 143,
-        "h": 120
+        "x": 352,
+        "y": 612,
+        "w": 224,
+        "h": 186
       }
     },
     {
       "id": "screen",
+      "after": ["board"],
       "name": "Window",
       "shape": "glass",
       "role": "panel",
       "color": "8fb56a",
       "slot": {
-        "x": 93,
-        "y": 456,
-        "w": 145,
-        "h": 114
+        "x": 86,
+        "y": 378,
+        "w": 164,
+        "h": 124
       }
     },
     {
       "id": "dpad",
+      "after": ["board"],
       "name": "Cross Pad",
       "shape": "button",
       "role": "panel",
       "color": "3c3834",
       "slot": {
-        "x": 359,
-        "y": 269,
-        "w": 76,
-        "h": 76
+        "x": 296,
+        "y": 268,
+        "w": 80,
+        "h": 80
       }
     },
     {
       "id": "button_coral",
+      "after": ["board"],
       "name": "Coral Button",
       "shape": "button",
       "role": "panel",
       "color": "e07a5f",
       "slot": {
-        "x": 377,
-        "y": 737,
+        "x": 452,
+        "y": 284,
         "w": 72,
         "h": 72
       }
     },
     {
       "id": "button_mustard",
+      "after": ["board"],
       "name": "Mustard Button",
       "shape": "button",
       "role": "panel",
       "color": "e2b15a",
       "slot": {
-        "x": 252,
-        "y": 263,
-        "w": 75,
-        "h": 76
+        "x": 150,
+        "y": 276,
+        "w": 72,
+        "h": 72
       }
     },
     {
@@ -238,8 +247,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 489,
-        "y": 693,
+        "x": 482,
+        "y": 800,
         "w": 76,
         "h": 76
       }
@@ -251,8 +260,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 573,
-        "y": 693,
+        "x": 558,
+        "y": 800,
         "w": 76,
         "h": 76
       }
@@ -264,8 +273,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 489,
-        "y": 777,
+        "x": 482,
+        "y": 876,
         "w": 76,
         "h": 76
       }
@@ -277,8 +286,8 @@
       "role": "screw",
       "color": "c9a25b",
       "slot": {
-        "x": 573,
-        "y": 777,
+        "x": 558,
+        "y": 876,
         "w": 76,
         "h": 76
       }

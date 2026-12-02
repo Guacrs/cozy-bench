@@ -28,6 +28,8 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 			continue
 		main._open_device(device)
 		v = main.repair
+		# The repair screen's own layout: a painted gadget moves some spots.
+		L = v.layout
 		if v.arrival.visible:
 			v._dismiss_arrival()
 		v.intro.visible = false
@@ -114,6 +116,11 @@ func _pmove(pv: Control, pos: Vector2) -> void:
 ## counterclockwise: the wrong way changes nothing and gives a gentle reminder.
 func _quiet_and_lefty(device: Dictionary) -> void:
 	var s = v.session
+	if str(device.get("id", "")) == "barley_brick":
+		_expect(v.barley_side == "face", "the barley brick arrives face up")
+		_tap(Vector2(640, 200))
+		_tick(0.05)
+		_expect(v.barley_side == "back", "touching the bench turns the barley brick face down at once")
 	_expect(not v._guide_on(), "the card stays quiet while the player is busy")
 	_tick(7.0)
 	_expect(v._guide_on(), "after a pause, words and a pointer show up")
@@ -172,11 +179,30 @@ func _play(device: Dictionary) -> String:
 		if need != "hand" and s.tool != need:
 			_tap(_c("tools", need))
 		var before := _snapshot()
-		_touch(target, str(s.current_step()))
+		var step_now := str(s.current_step())
+		var moving := ""
+		if str(device.get("id", "")) == "barley_brick" and step_now in ["open_shell", "close_shell"]:
+			var piece: Dictionary = MatParts.next_panel(s) if step_now == "open_shell" else MatParts.next_return(s)
+			moving = str(piece.get("id", ""))
+			# Out of the hint's order on purpose: the door before the story card.
+			var early := step_now == "open_shell" and not bool(s.panels_off.get("cartridge", true)) and not bool(s.panels_off.get("battery_door", true))
+			if early:
+				target = "lift_battery_door"
+				moving = "battery_door"
+		_touch(target, step_now)
+		if moving == "battery_door" and step_now == "open_shell":
+			_expect(bool(s.panels_off["battery_door"]) and not bool(s.panels_off["cartridge"]), "a finger can take the battery door off before the story card")
+		if moving != "":
+			var f: Dictionary = v.flyers.get("piece_%s" % moving, {})
+			var seat := BarleyArt.piece_home(moving)
+			var end: Vector2 = f.get("from" if step_now == "open_shell" else "to", Vector2.INF)
+			_expect(end.distance_to(seat) < 1.0, "barley %s %s its own seat in the console" % [moving, "leaves from" if step_now == "open_shell" else "goes back into"])
 		# Let any flight animation settle so the next piece is drawn where it lives.
 		_tick(0.5)
 		if _snapshot() == before:
 			return "touching %s at %s changed nothing" % [target, s.current_step()]
+	if str(device.get("id", "")) == "barley_brick":
+		_expect(v.barley_side == "face", "the barley brick is face up again once it powers on")
 	return "ok"
 
 
@@ -199,7 +225,7 @@ func _touch(target: String, step: String) -> void:
 			_drag_to(c, c + Vector2(0, -110))
 		else:
 			_drag(c, _r("face").get_center())
-	elif target == "shell":
+	elif target == "shell" or target.begins_with("lift_"):
 		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
 	elif target.begins_with("panel_"):
 		_drag(c, _body_drop())

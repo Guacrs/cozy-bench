@@ -139,6 +139,14 @@ var readings := {}
 var sticker_loose := false
 var heat := {}
 var flip_at := {}
+## The Barley Brick turns over: face up when it arrives, face down to take apart,
+## face up again to power on. turn_at is when it first turns over.
+var barley_turn_at := -1.0
+## The shared layout as it came in, before a painted gadget moved its own spots.
+var base_layout: Dictionary = {}
+var barley_side := "face"
+var barley_flip_from := ""
+var barley_flip_t0 := -10.0
 var clean_stage = CleanStage.new()
 var trace_stage = TraceStage.new()
 
@@ -200,7 +208,13 @@ func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
 	if _celebrate_tween != null and _celebrate_tween.is_valid():
 		_celebrate_tween.kill()
 	device = p_device
-	layout = p_layout
+	base_layout = p_layout
+	layout = BarleyArt.adjust_layout(p_layout, p_device) if BarleyArt.is_barley(p_device) else p_layout
+	barley_turn_at = -1.0
+	barley_side = "face"
+	barley_flip_from = ""
+	if BarleyArt.is_barley(p_device):
+		BarleyArt.warm_up()
 	session = RepairSession.new(p_device, p_steps)
 	clean_stage.reset()
 	trace_stage.reset()
@@ -233,6 +247,8 @@ func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
 		_fill_arrival(owner)
 		arrival.visible = true
 		intro.visible = false
+	if not arrival.visible:
+		barley_turn_at = anim_t + 0.6
 	# Full pointers until the player has finished one gadget; after that, only when stuck.
 	tutorial = progress == null or progress.completed.is_empty()
 	last_progress = anim_t
@@ -247,6 +263,8 @@ func _process(delta: float) -> void:
 	pulse = 0.5 + 0.5 * sin(anim_t * 4.5)
 	if arrival.visible:
 		arrival_portrait.queue_redraw()
+	if BarleyArt.is_barley(device):
+		_turn_barley()
 	if pressing and gesture in ["press_badge", "hold_power", "suction", "seat", "solder", "latch"]:
 		hold_time += delta
 		if gesture == "press_badge" and hold_time >= HOLD_BADGE:
@@ -294,6 +312,8 @@ func _dismiss_arrival() -> void:
 	arrival.visible = false
 	intro.visible = pending_intro
 	last_progress = _now()
+	# A moment to see it face up, then it turns over to be opened from the back.
+	barley_turn_at = _now() + 0.6
 
 
 func _dismiss_intro() -> void:
@@ -330,6 +350,9 @@ func _gui_input(event: InputEvent) -> void:
 func _press(point: Vector2) -> void:
 	_end_gesture()
 	gesture_start = point
+	# Reaching for the Barley Brick turns it over straight away.
+	if BarleyArt.is_barley(device) and (barley_turn_at < 0.0 or _now() < barley_turn_at):
+		barley_turn_at = _now()
 	if _press_job(point):
 		return
 	# The tool rack works at every step.
@@ -370,12 +393,13 @@ func _press(point: Vector2) -> void:
 			_begin_twist(id)
 		else:
 			_seat_screw(id)
-	elif hit == "shell":
+	elif hit == "shell" or hit.begins_with("lift_"):
 		if step == "open_shell" and session.tool != "pry":
 			_slip("The lid is clipped shut. Pick up the pry tool first.")
 			return
 		gesture = "pry" if step == "open_shell" else "close"
-		gesture_id = hit
+		# A painted gadget's pieces come off in any order: pry the one touched.
+		gesture_id = hit.trim_prefix("lift_") if hit.begins_with("lift_") else hit
 	elif hit.begins_with("probe_"):
 		_probe(hit.trim_prefix("probe_"))
 	elif hit.begins_with("broken_"):
@@ -490,13 +514,15 @@ func _move(from: Vector2, to: Vector2) -> void:
 			_scrub(from, to)
 		"pry":
 			if gesture_start.distance_to(to) >= PRY_DISTANCE:
+				var touched := gesture_id
 				_end_gesture()
-				var cover: Dictionary = MatParts.next_panel(session)
+				var cover: Dictionary = MatParts.next_panel(session) if touched == "shell" else MatParts.by_id(device, touched)
 				if not cover.is_empty() and session.lift_panel(str(cover.get("id", ""))):
 					_progress_made()
+					var cover_id := str(cover.get("id", ""))
 					var spot: Vector2 = MatParts.rect_of(cover).get_center()
-					_fly("piece_%s" % str(cover.get("id", "")), _remove_origin(), spot)
-					_juice(_remove_origin(), "pop")
+					_fly("piece_%s" % cover_id, _piece_origin(cover_id), spot, _piece_turn(cover_id), _piece_rest(cover_id))
+					_juice(_piece_origin(cover_id), "pop")
 				elif session.open_shell():
 					_progress_made()
 					_juice(_remove_origin(), "pop")
@@ -568,7 +594,9 @@ func _release() -> void:
 			var panel_id := id.trim_prefix("panel_")
 			if _near_rect(drop, _gadget_rect(), 110.0 if BarleyArt.is_barley(device) else 80.0) and session.return_panel(panel_id):
 				_progress_made()
-				_juice(_gadget_rect().get_center(), "snap")
+				if BarleyArt.is_barley(device):
+					_fly("piece_%s" % panel_id, drop, _piece_origin(panel_id), 0.0, _piece_turn(panel_id))
+				_juice(_piece_origin(panel_id), "snap")
 			else:
 				_slip("Drop it back on the gadget.")
 		elif id.begins_with("good_"):
@@ -938,8 +966,83 @@ func _over_tray(point: Vector2) -> bool:
 	return false
 
 
-func _fly(id: String, from: Vector2, to: Vector2) -> void:
-	flyers[id] = {"from": from, "to": to, "start": _now(), "dur": 0.42}
+func _fly(id: String, from: Vector2, to: Vector2, from_angle: float = 0.0, to_angle: float = 0.0) -> void:
+	flyers[id] = {"from": from, "to": to, "start": _now(), "dur": 0.42, "a0": from_angle, "a1": to_angle}
+
+
+## Where a piece sits in the gadget: its own seat on the Barley Brick, the lid otherwise.
+func _piece_origin(piece_id: String) -> Vector2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.piece_home(piece_id)
+	return _remove_origin()
+
+
+func _piece_turn(piece_id: String) -> float:
+	return BarleyArt.turn_of(piece_id) if BarleyArt.is_barley(device) else 0.0
+
+
+func _piece_rest(piece_id: String) -> float:
+	return BarleyArt.mat_angle(piece_id) if BarleyArt.is_barley(device) else 0.0
+
+
+## Turns the Barley Brick over when the side it should show changes between face
+## up and face down. Opening the back shell needs no turn: it just lifts away.
+func _turn_barley() -> void:
+	var want := BarleyArt.side_for(session, barley_turn_at >= 0.0 and _now() >= barley_turn_at)
+	if want == barley_side:
+		return
+	if want == "face" or barley_side == "face":
+		barley_flip_from = barley_side
+		barley_flip_t0 = _now()
+	barley_side = want
+
+
+## 1 when settled; dips to 0 half way through a turn.
+func _barley_squash() -> float:
+	var k := (_now() - barley_flip_t0) / BarleyArt.FLIP_TIME
+	if k >= 1.0 or barley_flip_from == "":
+		return 1.0
+	return absf(cos(k * PI))
+
+
+func _barley_shown_side() -> String:
+	var k := (_now() - barley_flip_t0) / BarleyArt.FLIP_TIME
+	if barley_flip_from != "" and k < 0.5:
+		return barley_flip_from
+	return barley_side
+
+
+func _draw_barley_console() -> void:
+	BarleyArt.draw_console(self, session, _barley_shown_side(), _barley_squash(), flyers)
+	if _barley_shown_side() == "back" and _barley_squash() >= 0.999:
+		_draw_screws()
+
+
+## The battery contact in the back shell's bay while the shell rests on the mat,
+## with the tester's reading beside it once it has been checked.
+func _draw_barley_contact() -> void:
+	var shell: Dictionary = MatParts.by_id(device, "back_cover")
+	if shell.is_empty() or not MatParts.parked(session, shell) or flyers.has("piece_back_cover"):
+		return
+	if gesture == "drag" and gesture_id == "panel_back_cover":
+		return
+	for part in device.get("parts", []):
+		var part_id := str(part.get("id", ""))
+		var slot := str(part.get("slot", ""))
+		var spot: Rect2 = Reach.rect(layout["slots"][slot])
+		var c := spot.get_center()
+		var angle := BarleyArt.mat_angle("back_cover")
+		var faulty := bool(part.get("faulty", true))
+		var out: bool = session.broken_out.get(part_id, false)
+		if session.installed.get(part_id, false):
+			BarleyArt.draw_contact(self, c, angle, "new")
+		elif not out and not flyers.has("broken_%s" % part_id):
+			if gesture == "pull" and gesture_id == part_id:
+				c += (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
+			BarleyArt.draw_contact(self, c, angle, "dead" if faulty else "new")
+		var reading := str(readings.get(slot, ""))
+		if not reading.is_empty() and not out:
+			_draw_reading(Rect2(spot.position + Vector2(0, -14), spot.size), reading)
 
 
 func _remove_origin() -> Vector2:
@@ -1041,7 +1144,7 @@ func _celebrate() -> void:
 func _start_polish() -> void:
 	offer.visible = false
 	audio.play("ui")
-	polish.start(device, layout, _shop().get("polish", {}))
+	polish.start(device, base_layout, _shop().get("polish", {}))
 
 
 func _skip_polish() -> void:
@@ -1182,6 +1285,9 @@ func _instruction() -> Dictionary:
 		"face_off":
 			return {"verb": "LIFT", "text": "Lift off the cracked %s: hold the suction cup on it, then pull." % _face_name()}
 		"open_shell":
+			if BarleyArt.is_barley(device):
+				if not MatParts.next_panel(session).is_empty():
+					return {"verb": "LIFT", "text": "Take the pieces off, any order that's free: pry tool, then drag one away from the console."}
 			return {"verb": "PRY", "text": "Pry the lid open: pry tool, then drag on the case."}
 		"battery_out":
 			return {"verb": "SLIDE", "text": "Battery out first: drag it out of its bay."}
@@ -1227,6 +1333,9 @@ func _instruction() -> Dictionary:
 				return {"verb": "HOLD", "text": "Press and hold the badge to stick it down."}
 			return {"verb": "DRAG", "text": "Set the %s on its spot." % str(device["sticker"].get("name", "badge"))}
 		"close_shell":
+			if BarleyArt.is_barley(device):
+				if not MatParts.next_return(session).is_empty():
+					return {"verb": "DRAG", "text": "Put the pieces back: drag one onto the console. Pieces underneath go in first."}
 			return {"verb": "SWIPE", "text": "All fixed inside. Swipe the lid shut."}
 		"rescrew":
 			return {"verb": "TWIST", "text": "Screws back in: tap one in the dish, then twist it home.  (%d left)" % _count_false(session.screws_in)}
@@ -1285,13 +1394,13 @@ func _draw() -> void:
 	set_meta("barley_shake", shake_offset)
 	draw_set_transform(shake_offset, 0.0, Vector2.ONE)
 	if painted:
-		BarleyArt.draw_console(self, session)
-		BarleyArt.draw_fixed_screws(self, device, session, layout)
+		_draw_barley_console()
 	else:
 		_draw_mat()
 	_draw_rack()
 	if painted:
 		BarleyArt.draw_parked(self, device, session, flyers)
+		_draw_barley_contact()
 	else:
 		_draw_organizer()
 	var body: Rect2 = _gadget_rect()
@@ -1327,9 +1436,12 @@ func _draw() -> void:
 		elif gesture_id.begins_with("panel_"):
 			var carried: Dictionary = MatParts.by_id(device, gesture_id.trim_prefix("panel_"))
 			if painted:
-				BarleyArt.draw_id(self, str(carried.get("id", "")), lifted.get_center(), 0.0, BarleyArt.piece_dirty(session, str(carried.get("id", ""))), BarleyArt.board_fixed(session))
+				var carried_id := str(carried.get("id", ""))
+				BarleyArt.draw_id(self, carried_id, lifted.get_center(), BarleyArt.turn_of(carried_id), BarleyArt.piece_dirty(session, carried_id), BarleyArt.board_fixed(session))
 			else:
 				MatParts.draw_part(self, lifted.grow(-8), carried, 1.0)
+		elif painted and gesture_id.begins_with("good_"):
+			BarleyArt.draw_contact(self, lifted.get_center(), 0.0, "new")
 		else:
 			_draw_chip(lifted.grow(-12), _drag_label(), "new")
 	elif gesture == "scrub":
@@ -1963,6 +2075,8 @@ func _draw_cloth(at: Vector2) -> void:
 
 
 func _draw_screws() -> void:
+	# The painted console is smaller than the drawn gadgets, so its screws are too.
+	var r := 14.0 if BarleyArt.is_barley(device) else 21.0
 	for screw_id in device.get("screws", []):
 		var key := str(screw_id)
 		var head: String = session.screw_head(key)
@@ -1974,22 +2088,22 @@ func _draw_screws() -> void:
 		if not session.screws_out.get(key, false):
 			# Turning lifts the screw toward the viewer as it backs out.
 			if k > 0.0:
-				draw_circle(home + Vector2(2, 4), 22 + 6 * k, Color(0, 0, 0, 0.15 * k))
-			Paint.screw(self, home, 21 + 4 * k, -turned, head)
+				draw_circle(home + Vector2(2, 4), r + 1 + 6 * k, Color(0, 0, 0, 0.15 * k))
+			Paint.screw(self, home, r + 4 * k, -turned, head)
 			if gesture == "twist" and gesture_id == key:
 				draw_arc(home, 34, -PI * 0.5, -PI * 0.5 + TAU * k, 40, AMBER, 5.0, true)
 		elif not session.screws_in.get(key, false):
 			if seated.has(key):
 				if not flying:
-					Paint.screw(self, home, 25 - 4 * k, turned, head)
+					Paint.screw(self, home, r + 4 - 4 * k, turned, head)
 					if k > 0.0 or (gesture == "twist" and gesture_id == key):
 						draw_arc(home, 34, -PI * 0.5, -PI * 0.5 + TAU * k, 40, AMBER, 5.0, true)
-			else:
+			elif not BarleyArt.is_barley(device):
 				Paint.screw_hole(self, home, 12)
 				if not flying:
 					Paint.screw(self, dish, 19, float(key.hash() % 5), head)
 		elif not flying:
-			Paint.screw(self, home, 21, 0.3, head)
+			Paint.screw(self, home, r, 0.3, head)
 
 
 func _draw_tray_tokens() -> void:
@@ -2009,9 +2123,17 @@ func _draw_tray_tokens() -> void:
 				var ready: bool = session.broken_out.get(part_id, false)
 				# The tray only says which part is spare once the fault is found.
 				var label := part_name if (ready or not readings.is_empty() or session.current_step() == "done") else "Spare part"
-				# Big enough to read: the whole name fits on the chip.
-				_draw_chip(home.grow(-8), label, "new" if ready else "waiting", 13)
-		if session.broken_out.get(part_id, false) and not flyers.has("broken_%s" % part_id):
+				if BarleyArt.is_barley(device):
+					# A new contact strip lying on the mat, with its name under it.
+					BarleyArt.draw_contact(self, home.get_center() + Vector2(0, -8), 0.0, "new")
+					Paint.text_center(self, Rect2(home.position + Vector2(-20, home.size.y - 26), Vector2(home.size.x + 40, 22)), label, 15, CREAM, true)
+				else:
+					# Big enough to read: the whole name fits on the chip.
+					_draw_chip(home.grow(-8), label, "new" if ready else "waiting", 13)
+		if session.broken_out.get(part_id, false) and not flyers.has("broken_%s" % part_id) and BarleyArt.is_barley(device):
+			# The old contact lies on the mat where it was set down.
+			BarleyArt.draw_contact(self, discard.get_center(), 0.35, "dead")
+		elif session.broken_out.get(part_id, false) and not flyers.has("broken_%s" % part_id):
 			var chip := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
 			Paint.round_rect(self, chip, 6, Color("6f5048"), Color("5a3d36"))
 			draw_line(chip.position + Vector2(20, 6), chip.position + Vector2(34, 22), Color("2b1a16"), 2.0)
@@ -2081,7 +2203,10 @@ func _draw_flyers() -> void:
 			_draw_face(Rect2(p - Vector2(90, 60), Vector2(180, 120)), "cracked")
 		elif str(id).begins_with("piece_") and BarleyArt.is_barley(device):
 			var pid := str(id).trim_prefix("piece_")
-			BarleyArt.draw_id(self, pid, p, float(BarleyArt.ANGLES.get(pid, 0.0)) + k * 0.4, BarleyArt.piece_dirty(session, pid), BarleyArt.board_fixed(session))
+			var angle := lerpf(float(f.get("a0", 0.0)), float(f.get("a1", 0.0)), e)
+			BarleyArt.draw_id(self, pid, p, angle, BarleyArt.piece_dirty(session, pid), BarleyArt.board_fixed(session))
+		elif str(id).begins_with("broken_") and BarleyArt.is_barley(device):
+			BarleyArt.draw_contact(self, p, k * 1.2, "dead")
 		elif str(id).begins_with("piece_"):
 			var flying: Dictionary = MatParts.by_id(device, str(id).trim_prefix("piece_"))
 			var spot := MatParts.rect_of(flying)
