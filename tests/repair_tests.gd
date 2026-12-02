@@ -66,6 +66,7 @@ func run() -> int:
 	_bench3d(devices, steps)
 	_clean_and_trace(devices, steps)
 	_barley_scatter(devices)
+	_barley_in_place(devices, steps)
 	if failures == 0:
 		print("REPAIR CHECKS PASSED")
 	else:
@@ -795,7 +796,7 @@ func _barley_scatter(devices: Array) -> void:
 	_expect(dish.size.x < 200.0 and dish.size.y < 200.0 and dish.get_center().x > 500.0, "the four screws share one small dish at the bottom right")
 	for id in ["button_coral", "button_mustard"]:
 		var size := BarleyArt.mat_sprite_size(id)
-		_expect(minf(size.x, size.y) >= 56.0, "barley %s draws at least 56 px on the mat" % id)
+		_expect(size == BarleyArt.SIZE[id] and minf(size.x, size.y) >= 40.0, "barley %s is drawn the same size in the console and on the mat" % id)
 	_expect(not BarleyArt.shows_part_on_shell(false, false, false), "the closed console does not also draw the loose face parts")
 	_expect(BarleyArt.shows_part_on_shell(true, false, false), "a part still fitted is drawn in the open shell")
 	_expect(not BarleyArt.shows_part_on_shell(true, true, false), "a part on the mat is not also drawn in the shell")
@@ -866,3 +867,99 @@ func _seat_is_empty(shell: Image, at: Vector2) -> bool:
 	if g > r + 15.0:
 		return false
 	return true
+
+
+## The Barley Brick comes apart the way the real thing would: face down, with
+## each piece leaving from where it sits and going back in the reverse order.
+func _barley_in_place(devices: Array, steps: Array) -> void:
+	var device: Dictionary = {}
+	for entry in devices:
+		if str(entry.get("id", "")) == "barley_brick":
+			device = entry
+	if device.is_empty():
+		return
+	var s = RepairSession.new(device, steps)
+	_expect(BarleyArt.side_for(s, false) == "face", "barley arrives face up")
+	_expect(BarleyArt.side_for(s, true) == "back", "barley turns face down to be opened")
+	# Screws are on the back's corner bosses, clear of the card bay and the battery door.
+	var back_parts: Array = []
+	for id in BarleyArt.BACK_PARTS:
+		back_parts.append(BarleyArt.piece_rect(id))
+	for raw in device.get("screws", []):
+		var screw := BarleyArt.screw_rect(str(raw))
+		_expect(BarleyArt.CONSOLE.has_point(screw.get_center()), "barley screw %s sits on the console" % raw)
+		for r in back_parts:
+			_expect(Reach.overlap_area(screw.grow(-20), r) <= 1.0, "barley screw %s is clear of the pieces on the back" % raw)
+	# Every piece's seat is on the console, and it is drawn the same size there as on the mat.
+	for id in BarleyArt.HOME.keys():
+		_expect(BarleyArt.CONSOLE.grow(24).has_point(BarleyArt.piece_home(id)), "barley %s has its seat on the console" % id)
+		_expect(Reach.big_enough(BarleyArt.piece_rect(id), 72), "barley %s is at least 72 px to touch in the console" % id)
+	var shell_size: Vector2 = BarleyArt.SIZE["back_cover"]
+	_expect(absf(shell_size.x - BarleyArt.CONSOLE.size.x) < 8.0 and absf(shell_size.y - BarleyArt.CONSOLE.size.y) < 8.0, "the back shell on the mat is the size of the console it came off")
+	# Take it apart in order, then check the put-back order is the reverse.
+	var lifted: Array = []
+	for raw in device.get("screws", []):
+		s.pick_tool(s.screw_head(str(raw)))
+		s.unscrew(str(raw))
+	s.pick_tool("pry")
+	var guard := 0
+	while str(s.current_step()) == "open_shell" and guard < 20:
+		guard += 1
+		var nxt: Dictionary = MatParts.next_panel(s)
+		if nxt.is_empty():
+			break
+		var id := str(nxt.get("id", ""))
+		var targets: Array = RepairBoard.targets_for(device, DataBank.load_layout(), s)
+		_expect(not targets.is_empty() and Rect2(targets[0]["rect"]).has_point(BarleyArt.piece_home(id)), "barley %s is touched where it sits in the console" % id)
+		if id == "back_cover":
+			_expect(BarleyArt.side_for(s, true) == "back", "the back shell comes off a face-down console")
+		s.lift_panel(id)
+		lifted.append(id)
+	_expect(BarleyArt.side_for(s, true) == "inside", "with the back shell off, the inside of the console shows")
+	_expect(lifted.find("back_cover") == BarleyArt.BACK_PARTS.size(), "the card, door and cells come off before the back shell; the board and face parts after")
+	while not s.is_complete() and str(s.current_step()) != "close_shell" and guard < 80:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	var returned: Array = []
+	while str(s.current_step()) == "close_shell" and guard < 120:
+		guard += 1
+		var back: Dictionary = MatParts.next_return(s)
+		if back.is_empty():
+			break
+		returned.append(str(back.get("id", "")))
+		s.return_panel(str(back.get("id", "")))
+	var reversed := lifted.duplicate()
+	reversed.reverse()
+	_expect(returned == reversed, "barley pieces go back last-off first-on (%s)" % ", ".join(returned))
+	while not s.is_complete() and str(s.current_step()) != "power_on" and guard < 160:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	_expect(BarleyArt.side_for(s, true) == "face", "barley turns face up again to power on")
+	# The battery contact is tested where it really is: in the back shell's bay on the mat.
+	var shell_spot := MatParts.rect_of(MatParts.by_id(device, "back_cover"))
+	_expect(shell_spot.has_point(BarleyArt.contact_center(device)), "the battery contact sits in the back shell's bay on the mat")
+	var adjusted := BarleyArt.adjust_layout(DataBank.load_layout(), device)
+	_expect(Reach.rect(adjusted["slots"]["slot_a"]).get_center().distance_to(BarleyArt.contact_center(device)) < 1.0, "the tester's spot is the battery contact")
+	_expect(MatParts.MAT.encloses(Reach.rect(adjusted["tray"]["part0"])) and MatParts.MAT.encloses(Reach.rect(adjusted["tray"]["discard"])), "the spare contact and the old one rest on the mat")
+	# Cleaning one piece and then another, of a different size, keeps the painted grime.
+	var mask := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	mask.fill(Color(1, 1, 1, 1))
+	BarleyArt.prepare_wipe("cartridge", mask)
+	BarleyArt.prepare_wipe("back_cover", mask)
+	var wipe: ImageTexture = BarleyArt._wipe
+	var grimy := BarleyArt.texture("part_back_shell_grimy.png")
+	_expect(wipe != null and grimy != null and wipe.get_width() == grimy.get_width(), "the painted grime follows each piece's size in the close-up")
+	# Menus use the paper card without the leaf and heart, so no text sits on a drawing.
+	var plain := Image.new()
+	plain = BarleyArt._load_png("ui_paper_plain.png")
+	_expect(plain != null and plain.get_width() == 640, "the plain paper card is made from the dialogue card")
+	var cells := BarleyArt._load_png("part_cells_clean.png")
+	if cells != null:
+		var band := cells.get_pixel(int(cells.get_width() * 0.25), int(cells.get_height() * 0.15))
+		_expect(not (band.h * 360.0 >= 10.0 and band.h * 360.0 <= 48.0 and band.s > 0.35), "the cells are not in a real battery brand's copper")
+	var back := BarleyArt.texture("barley_back.png")
+	_expect(back != null and back.get_width() > 300, "the console's back is built from the face-up painting")
+	if plain != null and not plain.is_empty():
+		for at in [Vector2(85, 345), Vector2(575, 352)]:
+			var c := plain.get_pixelv(at)
+			_expect(c.r8 + c.g8 + c.b8 > 450, "the plain paper card has no ink at %s" % at)
