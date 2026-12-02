@@ -34,21 +34,24 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 			out.append(_target("face", layout["face"]))
 		"open_shell":
 			if BarleyArt.is_barley(device):
-				# Touch the piece that comes off next, where it sits in the gadget.
-				var nxt: Dictionary = MatParts.next_panel(session)
-				var rect := BarleyArt.piece_rect(str(nxt.get("id", ""))) if not nxt.is_empty() else BarleyArt.pry_rect()
-				out.append({"id": "shell", "rect": rect})
+				# Any piece that is free to come off, touched where it sits in the gadget.
+				for part in MatParts.liftable(session):
+					var pid := str(part.get("id", ""))
+					out.append({"id": "lift_%s" % pid, "rect": BarleyArt.piece_rect(pid)})
+				if out.is_empty():
+					out.append({"id": "shell", "rect": BarleyArt.pry_rect()})
 			else:
 				out.append(_target("shell", layout["shell"]))
 		"close_shell":
-			var back: Dictionary = MatParts.next_return(session)
-			if back.is_empty():
+			var ready: Array = MatParts.returnable(session)
+			if ready.is_empty():
 				if BarleyArt.is_barley(device):
 					out.append({"id": "shell", "rect": BarleyArt.pry_rect()})
 				else:
 					out.append(_target("shell", layout["shell"]))
 			else:
-				out.append({"id": "panel_%s" % str(back.get("id", "")), "rect": MatParts.rect_of(back)})
+				for back in ready:
+					out.append({"id": "panel_%s" % str(back.get("id", "")), "rect": MatParts.rect_of(back)})
 		"battery_out":
 			out.append(_target("battery", layout["battery"]))
 		"battery_in":
@@ -187,6 +190,8 @@ static func apply(session, target_id: String) -> bool:
 		return session.rescrew(screw_id)
 	if target_id.begins_with("panel_"):
 		return session.return_panel(target_id.trim_prefix("panel_"))
+	if target_id.begins_with("lift_"):
+		return session.lift_panel(target_id.trim_prefix("lift_"))
 	if target_id == "shell":
 		if step == "open_shell":
 			return session.open_shell()
@@ -514,6 +519,7 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 		elif roles.has(role):
 			roles[role] = true
 	_check_separated(errors, rects, "%s mat" % id)
+	_check_after(errors, pieces, id)
 	for screw_id in screws:
 		if not screw_seen.has(str(screw_id)):
 			errors.append("%s screw %s has no mat spot" % [id, screw_id])
@@ -539,6 +545,35 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 			if Reach.overlap_area(spot, other) > 1.0:
 				errors.append("%s mat overlaps a spot the later steps still need" % id)
 				return
+
+
+## "after" names pieces of the same gadget, and following it never loops.
+static func _check_after(errors: PackedStringArray, pieces: Array, id: String) -> void:
+	var known := {}
+	for part in pieces:
+		if part is Dictionary and str(part.get("role", "")) == "panel":
+			known[str(part.get("id", ""))] = part.get("after", [])
+	for piece_id in known.keys():
+		for other in known[piece_id]:
+			if not known.has(str(other)):
+				errors.append("%s mat piece %s comes off after %s, which is not one of its pieces" % [id, piece_id, other])
+				return
+	# Take off whatever is free until nothing changes; anything left is in a loop.
+	var off := {}
+	var moved := true
+	while moved:
+		moved = false
+		for piece_id in known.keys():
+			if off.has(piece_id):
+				continue
+			var ready_now := true
+			for other in known[piece_id]:
+				ready_now = ready_now and off.has(str(other))
+			if ready_now:
+				off[piece_id] = true
+				moved = true
+	if off.size() < known.size():
+		errors.append("%s mat pieces wait on each other, so some can never come off" % id)
 
 
 const CLEAN_TOOLS := ["sponge", "spray"]
