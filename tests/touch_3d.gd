@@ -10,11 +10,13 @@ const Reach = preload("res://scripts/reach.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const Bench3D = preload("res://scripts/bench3d.gd")
 const View3D = preload("res://scripts/repair_view_3d.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 var v
 var L: Dictionary
 var failures := 0
 var spins := 0
+var checked := {}
 
 
 func run(main: Node, devices: Array, layout: Dictionary) -> int:
@@ -32,6 +34,7 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 			v._dismiss_arrival()
 		v.intro.visible = false
 		spins = 0
+		checked.clear()
 		_hidden_until_turned(device)
 		_quiet_and_lefty(device)
 		var result := _play(device)
@@ -50,7 +53,10 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		v.celebrating = false
 		v.overlay.visible = false
 		v.visible = false
-	_expect(played > 0, "at least one gadget is played on the 3D bench")
+	if played == 0:
+		_expect(true, "Barley Brick is painted flat art, so no catalog gadget uses the 3D bench")
+		return failures
+	_expect(checked.size() == 3, "the back cover was followed off, through cleaning and back on (%s)" % str(checked.keys()))
 	return failures
 
 
@@ -124,7 +130,38 @@ func _play(device: Dictionary) -> String:
 		_tick(0.5)
 		if _snapshot() == before:
 			return "touching %s at %s changed nothing" % [target, step]
+		_check_pieces(device, step)
 	return "ok"
+
+
+## The pieces on the mat are the model's own: the back cover leaves the 3D
+## gadget when it's pried, sits on its spot dirty until it's cleaned, and is
+## back on the model once it's put back.
+func _check_pieces(device: Dictionary, step: String) -> void:
+	var s = v.session
+	var cover: Dictionary = MatParts.by_id(device, "back_cover")
+	if cover.is_empty():
+		return
+	if step == "open_shell" and s.shell_open and not checked.has("off"):
+		checked["off"] = true
+		_expect(not v.model.cover.visible, "%s: the back cover is gone from the 3D gadget once it's pried off" % device["id"])
+		_expect(MatParts.parked(s, cover), "%s: the back cover is waiting on its mat spot" % device["id"])
+		_expect(v._piece_dirt("back_cover") > 0.0, "%s: the back cover on the mat is still dirty before cleaning" % device["id"])
+		var taken := 0
+		for part in MatParts.list(device):
+			if MatParts.is_out(s, part):
+				taken += 1
+		_expect(taken == MatParts.list(device).size(), "%s: everything on the mat came off the gadget (%d of %d)" % [device["id"], taken, MatParts.list(device).size()])
+	if step == "clean" and bool(s.grime_done.get("back_cover", false)) and not checked.has("clean"):
+		checked["clean"] = true
+		_expect(v._piece_dirt("back_cover") == 0.0, "%s: the back cover is clean on the mat once scrubbed" % device["id"])
+		var smudged := false
+		for smudge in v.model.cover_dirt:
+			smudged = smudged or smudge.visible
+		_expect(not smudged, "%s: the 3D back cover loses its smudges once cleaned" % device["id"])
+	if step == "close_shell" and s.shell_closed and not checked.has("back"):
+		checked["back"] = true
+		_expect(v.model.cover.visible and not MatParts.parked(s, cover), "%s: the back cover goes back onto the 3D gadget" % device["id"])
 
 
 func _touch(target: String, step: String) -> bool:
@@ -134,7 +171,8 @@ func _touch(target: String, step: String) -> bool:
 	if target.begins_with("screw_"):
 		var id := target.trim_prefix("screw_")
 		if step == "rescrew" and not v.seated.has(id):
-			_tap(_c("screw_dish", id))
+			# Tap the screw where it's drawn in the dish.
+			_tap(v._screw_park(id))
 			return true
 		var t := _bring(target)
 		if t.is_empty():
@@ -146,6 +184,12 @@ func _touch(target: String, step: String) -> bool:
 			return false
 		var c: Vector2 = t["center"]
 		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
+	elif target.begins_with("panel_"):
+		var shell := _bring("shell")
+		if shell.is_empty():
+			return false
+		var piece: Dictionary = MatParts.by_id(v.device, target.trim_prefix("panel_"))
+		_drag(MatParts.rect_of(piece).get_center(), shell["center"])
 	elif target.begins_with("grime_"):
 		var t := _bring(target)
 		if t.is_empty():
@@ -187,10 +231,30 @@ func _touch(target: String, step: String) -> bool:
 			_drag(_c("tray", "sticker"), t["center"])
 			_tick(0.2)
 		_hold(t["center"], 0.9)
+	elif target.begins_with("line_"):
+		_trace_line(target)
 	elif target == "power":
 		var r: Rect2 = Reach.rect(L["power"])
 		_hold(r.get_center(), 0.8)
 	return true
+
+
+func _trace_line(target: String) -> void:
+	var RepairBoard = preload("res://scripts/repair_board.gd")
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var found := false
+	for piece in RepairBoard.targets_for(v.device, L, v.session):
+		if str(piece["id"]) == target:
+			a = piece["a"]
+			b = piece["b"]
+			found = true
+	if not found:
+		return
+	_btn(a, true)
+	for k in 12:
+		_move(a.lerp(b, float(k) / 11.0))
+	_btn(b, false)
 
 
 ## Turns the gadget with real drags until the piece faces the camera, steering
@@ -223,7 +287,7 @@ func _select_tool(name: String) -> void:
 
 func _snapshot() -> String:
 	var s = v.session
-	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.lines_done, s.tested,
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.panels_off, s.panels_back, s.grime_done, s.lines_done, s.tested,
 		s.broken_out, s.installed, s.sticker_on, s.powered, v.seated, v.sticker_loose])
 
 

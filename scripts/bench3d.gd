@@ -21,7 +21,7 @@ const SPIN_PER_PX := 0.011
 const FACES := ["front", "back", "top", "bottom", "left", "right"]
 const INSIDE_KEYS := ["slot_a", "slot_b", "slot_sticker"]
 ## Layers the 3D bench can show today. Others still use the 2D bench.
-const SUPPORTED_STEPS := ["unscrew", "open_shell", "clean", "diagnose", "swap_parts", "place_sticker", "close_shell", "rescrew", "power_on"]
+const SUPPORTED_STEPS := ["unscrew", "open_shell", "clean", "diagnose", "swap_parts", "solder", "place_sticker", "close_shell", "rescrew", "power_on"]
 
 
 static func has_model(device: Dictionary) -> bool:

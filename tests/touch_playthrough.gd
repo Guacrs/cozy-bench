@@ -9,6 +9,8 @@ const Reach = preload("res://scripts/reach.gd")
 const RepairBoard = preload("res://scripts/repair_board.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
 
 var v
 var L: Dictionary
@@ -117,11 +119,11 @@ func _quiet_and_lefty(device: Dictionary) -> void:
 	_expect(v._guide_on(), "after a pause, words and a pointer show up")
 	var id := str(device["screws"][0])
 	_tap(_c("tools", s.screw_head(id)))
-	_twist(_c("screws", id), false)
-	_twist(_c("screws", id), false)
+	_twist(_screw_home(id), false)
+	_twist(_screw_home(id), false)
 	_expect(not s.screws_out[id] and float(v.twist.get(id, 0.0)) == 0.0 and s.slips == 0, "turning a screw clockwise doesn't loosen it and costs nothing")
 	_expect(v.toast_text.begins_with("Lefty-loosey"), "turning the wrong way gently says lefty-loosey (%s)" % v.toast_text)
-	_twist(_c("screws", id), true)
+	_twist(_screw_home(id), true)
 	_expect(s.screws_out[id], "turning it counterclockwise loosens it")
 	_tap(_c("tools", s.screw_head(id)))
 
@@ -150,7 +152,7 @@ func _gentle_notes(main: Node, devices: Array) -> void:
 	while s.current_step() != "battery_in" and guard < 200:
 		guard += 1
 		RepairBoard.apply_hint(s)
-	_tap(_r("shell").get_center() + Vector2(120, -60))
+	_tap(_r("shell").get_center())
 	_expect(s.slips == 0 and not v.toast_text.is_empty(), "tapping the lid before the battery is back gives a gentle note (%s)" % v.toast_text)
 	_expect(not s.shell_closed, "the lid stays open until the battery is back")
 	_tap(_r("power").get_center())
@@ -184,8 +186,12 @@ func _touch(target: String, step: String) -> void:
 	if target.begins_with("screw_"):
 		var id := target.trim_prefix("screw_")
 		if step == "rescrew":
-			_tap(_c("screw_dish", id))
-		_twist(_c("screws", id), step == "unscrew")
+			# The screw rests on its own mat spot, which a painted gadget may
+			# move off the shared dish layout.
+			var parked: Dictionary = MatParts.find(v.device, "screw", id)
+			var spot := MatParts.rect_of(parked) if not parked.is_empty() else Reach.rect(L["screw_dish"][id])
+			_tap(spot.get_center())
+		_twist(_screw_home(id), step == "unscrew")
 	elif target == "face":
 		if step == "face_off":
 			_btn(c, true)
@@ -195,6 +201,8 @@ func _touch(target: String, step: String) -> void:
 			_drag(c, _r("face").get_center())
 	elif target == "shell":
 		_drag(c, c + (Vector2(0, -100) if step == "open_shell" else Vector2(0, 90)))
+	elif target.begins_with("panel_"):
+		_drag(c, _body_drop())
 	elif target == "battery":
 		if step == "battery_out":
 			_drag(c, c + Vector2(110, 0))
@@ -305,6 +313,12 @@ func _clean_notes(main: Node, devices: Array) -> void:
 	while s.current_step() != "solder" and not s.is_complete():
 		RepairBoard.apply_hint(s)
 	var slips: int = s.slips
+	# The iron waits on its stand: touching the board picks it up, no slip.
+	if s.tool == "iron":
+		s.pick_tool("hand")
+	_btn(Vector2(360, 600), true)
+	_btn(Vector2(360, 600), false)
+	_expect(s.tool == "iron" and s.slips == slips, "touching the board picks up the iron with no slip")
 	_tap(TraceStage.SKIP.get_center())
 	_expect(s.current_step() != "solder" and s.slips == slips, "Skip finishes the board for free and nothing blocks it")
 
@@ -318,7 +332,7 @@ func _target_rect(target: String) -> Rect2:
 
 func _snapshot() -> String:
 	var s = v.session
-	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.grime_done, s.lines_done, s.tested,
+	return var_to_str([s.screws_out, s.screws_in, s.shell_open, s.shell_closed, s.panels_off, s.panels_back, s.grime_done, s.lines_done, s.tested,
 		s.broken_out, s.installed, s.loose, s.joints, s.face_out, s.face_in, s.battery_out, s.battery_in,
 		s.ribbons_open, s.ribbons_shut, s.shield_off, s.shield_back, s.sticker_on, s.powered, v.seated, v.sticker_loose])
 
@@ -375,6 +389,18 @@ func _twist(center: Vector2, loosen: bool = true) -> void:
 		var a := i * TAU / 16.0 * (-1.0 if loosen else 1.0)
 		_move(center + Vector2(cos(a), sin(a)) * r)
 	_btn(center + Vector2(r, 0), false)
+
+
+func _screw_home(id: String) -> Vector2:
+	if str(v.device.get("id", "")) == "barley_brick":
+		return BarleyArt.screw_rect(id).get_center()
+	return _c("screws", id)
+
+
+func _body_drop() -> Vector2:
+	if str(v.device.get("id", "")) == "barley_brick":
+		return BarleyArt.CONSOLE.get_center()
+	return _r("device_body").get_center()
 
 
 func _r(key: String) -> Rect2:

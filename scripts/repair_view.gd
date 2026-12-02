@@ -13,21 +13,24 @@ const StoryScene = preload("res://scripts/story_scene.gd")
 const Workshop = preload("res://scripts/workshop.gd")
 const PolishView = preload("res://scripts/polish_view.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 const INK := Color("3a2e26")
 const CREAM := Color("f6ebd7")
 const AMBER := Color("f2b950")
 const MOSS := Color("6e8b74")
-## Portrait bench: a blue cutting mat in the middle with the gadget on top and
-## spots for removed parts below it, a row of tools along the bottom, a sticky
-## note top-right that counts progress, and words only when they help.
+## Portrait bench: a blue cutting mat with the gadget upper-middle. Every piece
+## that comes off flies to its own spot around it. Tools sit in a row along the
+## bottom, and a sticky note top-right counts progress.
 const MAT := Rect2(16, 136, 688, 920)
 const NOTE := Rect2(440, 14, 266, 112)
 const RACK_PANEL := Rect2(0, 1064, 720, 216)
 const CARD := Rect2(16, 1180, 688, 88)
 const DISH := Rect2(390, 850, 316, 168)
-const MAT_BLUE := Color("3f78a6")
+const MAT_BLUE := Color("3e7c78")
+const INK_LINE := Color("3a2a22")
 const STEP_LABELS := {
 	"unscrew": "Unscrew",
 	"face_off": "Front",
@@ -342,7 +345,7 @@ func _press(point: Vector2) -> void:
 	# Screws: seated ones twist in place; ones in the dish are tapped to seat them first.
 	if step == "rescrew":
 		for id in seated.keys():
-			if not session.screws_in.get(id, false) and Reach.rect(layout["screws"][id]).has_point(point):
+			if not session.screws_in.get(id, false) and _screw_hit(id).has_point(point):
 				_begin_twist(id)
 				return
 	# A loose badge waits on its spot to be pressed down.
@@ -409,6 +412,8 @@ func _press(point: Vector2) -> void:
 			gesture_id = hit
 		else:
 			_begin_drag(hit, targets, point)
+	elif hit.begins_with("panel_"):
+		_begin_drag(hit, targets, point)
 	elif hit.begins_with("ribbon_"):
 		gesture = "flick" if step == "unclip_ribbons" else "latch"
 		gesture_id = hit.trim_prefix("ribbon_")
@@ -451,7 +456,7 @@ func _move(from: Vector2, to: Vector2) -> void:
 				if session.remove_face():
 					_progress_made()
 					var at: Vector2 = Reach.rect(layout["face"]).get_center()
-					_fly("face", at, Reach.rect(layout["tray"]["discard"]).get_center())
+					_fly("face", at, _park_center("face", at))
 					_juice(at, "pop")
 		"lift":
 			if gesture_start.distance_to(to) >= PULL_DISTANCE:
@@ -459,19 +464,23 @@ func _move(from: Vector2, to: Vector2) -> void:
 				_end_gesture()
 				if id == "battery" and session.remove_battery():
 					_progress_made()
-					_fly("battery", Reach.rect(layout["battery"]).get_center(), Reach.rect(layout["tray"]["battery"]).get_center())
-					_juice(Reach.rect(layout["battery"]).get_center(), "pop")
+					var from_bat: Vector2 = Reach.rect(layout["battery"]).get_center()
+					_fly("battery", from_bat, _park_center("battery", from_bat))
+					_juice(from_bat, "pop")
 				elif id == "shield" and session.lift_shield():
 					_progress_made()
-					_fly("shield", Reach.rect(layout["shield"]).get_center(), Reach.rect(layout["shield_park"]).get_center())
-					_juice(Reach.rect(layout["shield"]).get_center(), "pop")
+					var from_plate: Vector2 = Reach.rect(layout["shield"]).get_center()
+					_fly("shield", from_plate, _park_center("shield", from_plate))
+					_juice(from_plate, "pop")
 		"flick":
 			if gesture_start.distance_to(to) >= FLICK_DISTANCE:
 				var id := gesture_id
 				_end_gesture()
 				if session.unclip(id):
 					_progress_made()
-					_juice(Reach.rect(layout["ribbons"][id]).get_center(), "tick")
+					var from_rib: Vector2 = Reach.rect(layout["ribbons"][id]).get_center()
+					_fly("piece_%s" % id, from_rib, _park_center("ribbon", from_rib, id))
+					_juice(from_rib, "tick")
 		"seat":
 			if gesture_start.distance_to(to) > 28.0:
 				_end_gesture()
@@ -482,13 +491,22 @@ func _move(from: Vector2, to: Vector2) -> void:
 		"pry":
 			if gesture_start.distance_to(to) >= PRY_DISTANCE:
 				_end_gesture()
-				if session.open_shell():
+				var cover: Dictionary = MatParts.next_panel(session)
+				if not cover.is_empty() and session.lift_panel(str(cover.get("id", ""))):
 					_progress_made()
-					_juice(Reach.rect(layout["shell"]).get_center(), "pop")
+					var spot: Vector2 = MatParts.rect_of(cover).get_center()
+					_fly("piece_%s" % str(cover.get("id", "")), _remove_origin(), spot)
+					_juice(_remove_origin(), "pop")
+				elif session.open_shell():
+					_progress_made()
+					_juice(_remove_origin(), "pop")
 		"close":
 			if gesture_start.distance_to(to) >= SWIPE_DISTANCE:
 				_end_gesture()
-				if session.close_shell():
+				if not MatParts.next_return(session).is_empty():
+					_toast("Drag each piece back from its spot.")
+					boost_until = _now() + 2.5
+				elif session.close_shell():
 					_progress_made()
 					_juice(Reach.rect(layout["shell"]).get_center(), "snap")
 		"pull":
@@ -546,6 +564,13 @@ func _release() -> void:
 				_juice(Reach.rect(layout["shield"]).get_center(), "snap")
 			else:
 				_slip("The shield sits back over the board.")
+		elif id.begins_with("panel_"):
+			var panel_id := id.trim_prefix("panel_")
+			if _near_rect(drop, _gadget_rect(), 110.0 if BarleyArt.is_barley(device) else 80.0) and session.return_panel(panel_id):
+				_progress_made()
+				_juice(_gadget_rect().get_center(), "snap")
+			else:
+				_slip("Drop it back on the gadget.")
 		elif id.begins_with("good_"):
 			var part_id := id.trim_prefix("good_")
 			var slot_name: String = session.part_slot(part_id)
@@ -642,6 +667,10 @@ func _press_trace(point: Vector2) -> void:
 				return
 			_pick_tool(name)
 			return
+	# Touching the board picks the iron up from its stand; nothing to fetch first.
+	if session.tool != "iron":
+		session.pick_tool("iron")
+		audio.play("tick")
 	var note := trace_stage.pointer_down(session, point)
 	if note != "":
 		_toast(note)
@@ -734,7 +763,19 @@ func _begin_twist(id: String) -> void:
 
 ## Where a screw sits on screen. The 3D bench overrides this.
 func _twist_center(id: String) -> Vector2:
-	return Reach.rect(layout["screws"][id]).get_center()
+	return _screw_hit(id).get_center()
+
+
+func _screw_hit(id: String) -> Rect2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.screw_rect(id)
+	return Reach.rect(layout["screws"][id])
+
+
+func _gadget_rect() -> Rect2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.CONSOLE
+	return Reach.rect(layout["device_body"])
 
 
 ## Lefty-loosey, righty-tighty: on screen, counterclockwise loosens and
@@ -775,7 +816,7 @@ func _twist_to(point: Vector2) -> void:
 		_end_gesture()
 		twist.erase(id)
 		var home := _twist_center(id)
-		var dish: Vector2 = Reach.rect(layout["screw_dish"][id]).get_center()
+		var dish: Vector2 = _screw_park(id)
 		if session.current_step() == "unscrew" and session.unscrew(id):
 			_progress_made()
 			_fly("screw_%s" % id, home, dish)
@@ -790,7 +831,7 @@ func _seat_screw(id: String) -> void:
 	if seated.has(id):
 		return
 	seated[id] = true
-	_fly("screw_%s" % id, Reach.rect(layout["screw_dish"][id]).get_center(), Reach.rect(layout["screws"][id]).get_center())
+	_fly("screw_%s" % id, _screw_park(id), _screw_hit(id).get_center())
 	audio.play("tick")
 	_progress_made()
 
@@ -898,7 +939,24 @@ func _over_tray(point: Vector2) -> bool:
 
 
 func _fly(id: String, from: Vector2, to: Vector2) -> void:
-	flyers[id] = {"from": from, "to": to, "start": _now(), "dur": 0.38}
+	flyers[id] = {"from": from, "to": to, "start": _now(), "dur": 0.42}
+
+
+func _remove_origin() -> Vector2:
+	if BarleyArt.is_barley(device):
+		return BarleyArt.CONSOLE.get_center()
+	return Reach.rect(layout["shell"]).get_center()
+
+
+func _park_center(role: String, fallback: Vector2, id: String = "") -> Vector2:
+	var part: Dictionary = MatParts.find(device, role, id)
+	if part.is_empty():
+		return fallback
+	return MatParts.rect_of(part).get_center()
+
+
+func _screw_park(id: String) -> Vector2:
+	return _park_center("screw", Reach.rect(layout["screw_dish"][id]).get_center(), id)
 
 
 func _flying(id: String) -> Dictionary:
@@ -951,7 +1009,7 @@ func _celebrate() -> void:
 	earned_coins = 0
 	if progress != null:
 		earned_coins = progress.finish_repair(str(device.get("id", "")), earned_stars, _shop())
-	var body: Rect2 = Reach.rect(layout["device_body"])
+	var body: Rect2 = _gadget_rect()
 	audio.play("power")
 	confetti.position = body.get_center() + Vector2(0, -40)
 	confetti.restart()
@@ -963,6 +1021,10 @@ func _celebrate() -> void:
 	thanks_label.visible = not owner.is_empty()
 	if not owner.is_empty():
 		thanks_label.text = "\"%s\"\n— %s" % [str(owner.get("thanks", "")), str(owner.get("name", ""))]
+		if StoryScene.is_walter(owner):
+			story.custom_minimum_size = Vector2(240, 312)
+			thanks_label.custom_minimum_size = Vector2(280, 0)
+			_painted_card(overlay)
 	overlay_sub.text = _result_text()
 	star_row.set_meta("stars", earned_stars)
 	star_row.queue_redraw()
@@ -1043,6 +1105,7 @@ func _build_offer() -> void:
 	go.add_theme_color_override("font_hover_color", CREAM)
 	go.pressed.connect(_start_polish)
 	buttons.add_child(go)
+	_painted_card(offer)
 
 
 func _result_text() -> String:
@@ -1214,23 +1277,37 @@ func _guide_on() -> bool:
 func _draw() -> void:
 	if session == null or layout.is_empty():
 		return
-	_draw_room()
+	var painted := BarleyArt.is_barley(device)
+	if painted:
+		BarleyArt.draw_bench(self)
+	else:
+		_draw_room()
+	set_meta("barley_shake", shake_offset)
 	draw_set_transform(shake_offset, 0.0, Vector2.ONE)
-	_draw_mat()
+	if painted:
+		BarleyArt.draw_console(self, session)
+		BarleyArt.draw_fixed_screws(self, device, session, layout)
+	else:
+		_draw_mat()
 	_draw_rack()
-	_draw_organizer()
-	var body: Rect2 = Reach.rect(layout["device_body"])
+	if painted:
+		BarleyArt.draw_parked(self, device, session, flyers)
+	else:
+		_draw_organizer()
+	var body: Rect2 = _gadget_rect()
 	var opened: bool = session.shell_open and not session.shell_closed
 	if session.powered:
 		Paint.glow(self, body.get_center(), 420, Color(1.0, 0.86, 0.5, 0.35 * minf(1.0, (_now() - power_time) * 2.0)))
-	DeviceArt.draw(self, device, body, opened, session.powered, anim_t)
+	if not painted:
+		DeviceArt.draw(self, device, body, opened, session.powered, anim_t)
 	if not opened and session.has_face():
 		_draw_face_on_case()
 	if gesture == "pry":
 		_draw_pry_gap(body)
-	if opened:
+	if opened and not painted:
 		_draw_interior()
-	_draw_screws()
+	if not painted:
+		_draw_screws()
 	_draw_tray_tokens()
 	_draw_power()
 	_draw_flyers()
@@ -1247,6 +1324,12 @@ func _draw() -> void:
 			_draw_shield(lifted)
 		elif gesture_id == "face":
 			_draw_face(lifted, "new")
+		elif gesture_id.begins_with("panel_"):
+			var carried: Dictionary = MatParts.by_id(device, gesture_id.trim_prefix("panel_"))
+			if painted:
+				BarleyArt.draw_id(self, str(carried.get("id", "")), lifted.get_center(), 0.0, BarleyArt.piece_dirty(session, str(carried.get("id", ""))), BarleyArt.board_fixed(session))
+			else:
+				MatParts.draw_part(self, lifted.grow(-8), carried, 1.0)
 		else:
 			_draw_chip(lifted.grow(-12), _drag_label(), "new")
 	elif gesture == "scrub":
@@ -1259,46 +1342,52 @@ func _draw() -> void:
 	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if not painted:
+		Paint.vignette(self, Rect2(Vector2.ZERO, size), 0.38)
 
 
 func _draw_room() -> void:
-	# Warm wooden desk under everything.
-	Paint.round_rect(self, Rect2(Vector2.ZERO, size), 0, Color("8a5a36"), Color("6a4128"))
-	for i in 9:
-		var y := 92.0 + i * 78.0
-		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.25, 0.14, 0.07, 0.35), 2.0)
-		for k in 6:
+	# Warm wooden desk, washed a little unevenly, with a lamp at the top left.
+	Paint.round_rect(self, Rect2(Vector2.ZERO, size), 0, Color("a56b3c"), Color("6a4128"))
+	Paint.wash(self, Rect2(Vector2.ZERO, size), Color(0.55, 0.32, 0.14, 0.18), 4, 7)
+	for i in 10:
+		var y := 70.0 + i * 72.0
+		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.28, 0.15, 0.08, 0.28), 2.0)
+		for k in 5:
 			var x := Paint.hash01(i * 17 + k * 5) * size.x
-			var w := 60.0 + Paint.hash01(i * 3 + k) * 140.0
-			draw_line(Vector2(x, y + 20 + k * 9), Vector2(x + w, y + 22 + k * 9), Color(1, 0.85, 0.6, 0.06), 2.0)
-	# Wall strip behind the top bar.
-	Paint.round_rect(self, Rect2(0, 0, size.x, 128), 0, Color("2b211b"), Color("3b2d23"))
-	draw_rect(Rect2(0, 126, size.x, 4), Color(0, 0, 0, 0.25))
-	# Desk lamp light pooling over the work area.
-	var lamp := _decor_color("lamp", Color(1.0, 0.82, 0.5))
-	Paint.glow(self, Vector2(360, 420), 560, Color(lamp.lerp(Color(1.0, 0.85, 0.6), 0.5), 0.28), 12)
+			var w := 50.0 + Paint.hash01(i * 3 + k) * 160.0
+			draw_line(Vector2(x, y + 16 + k * 10), Vector2(x + w, y + 18 + k * 10), Color(1, 0.86, 0.62, 0.07), 2.0)
+	Paint.paper_grain(self, Rect2(0, 130, size.x, size.y - 130), 9, 70)
+	Paint.round_rect(self, Rect2(0, 0, size.x, 128), 0, Color("3a2a22"), Color("4a382c"))
+	draw_line(Vector2(0, 126), Vector2(size.x, 126), Color(INK_LINE, 0.55), 3.0)
+	var lamp := _decor_color("lamp", Color(1.0, 0.78, 0.42))
+	Paint.glow(self, Vector2(78, 40), 220, Color(lamp, 0.55), 14)
+	Paint.glow(self, Vector2(250, 380), 520, Color(lamp.lerp(Color(1.0, 0.86, 0.6), 0.4), 0.22), 12)
+	# A simple shade, not a copy of any real lamp.
+	draw_line(Vector2(54, 8), Vector2(54, 36), INK_LINE, 4.0)
+	var shade := PackedVector2Array([Vector2(28, 34), Vector2(80, 34), Vector2(70, 62), Vector2(38, 62)])
+	draw_colored_polygon(shade, Color("f0d7a4"))
+	draw_polyline(PackedVector2Array([Vector2(28, 34), Vector2(80, 34), Vector2(70, 62), Vector2(38, 62), Vector2(28, 34)]), INK_LINE, 2.0, true)
 
 
 func _draw_mat() -> void:
-	Paint.soft_shadow(self, MAT, 18, Vector2(0, 8), 12, 0.35)
+	Paint.soft_shadow(self, MAT, 22, Vector2(0, 10), 14, 0.28)
 	var mat_col := _decor_color("mat", MAT_BLUE)
-	Paint.round_rect(self, MAT, 18, mat_col, mat_col.darkened(0.25))
-	var inner := MAT.grow(-14)
-	var step := 40.0
+	Paint.round_rect(self, MAT, 22, mat_col.lightened(0.06), mat_col.darkened(0.18))
+	Paint.wash(self, MAT, Color(1, 1, 1, 0.07), 6, 6)
+	Paint.wash(self, MAT, Color(0.1, 0.2, 0.16, 0.08), 15, 4)
+	var inner := MAT.grow(-16)
+	var step := 44.0
 	var x := inner.position.x
-	var col := 0
 	while x <= inner.end.x:
-		draw_line(Vector2(x, inner.position.y), Vector2(x, inner.end.y), Color(1, 1, 1, 0.16 if col % 5 == 0 else 0.07), 1.5 if col % 5 == 0 else 1.0)
+		draw_line(Vector2(x, inner.position.y), Vector2(x, inner.end.y), Color(1, 1, 1, 0.07), 1.0)
 		x += step
-		col += 1
 	var y := inner.position.y
-	var row := 0
 	while y <= inner.end.y:
-		draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), Color(1, 1, 1, 0.16 if row % 5 == 0 else 0.07), 1.5 if row % 5 == 0 else 1.0)
+		draw_line(Vector2(inner.position.x, y), Vector2(inner.end.x, y), Color(1, 1, 1, 0.07), 1.0)
 		y += step
-		row += 1
-	Paint.round_outline(self, MAT, 18, mat_col.darkened(0.45), 3.0)
-	Paint.round_outline(self, MAT.grow(-6), 14, Color(1, 1, 1, 0.12), 1.5)
+	Paint.paper_grain(self, MAT, 21, 50)
+	Paint.round_outline(self, MAT, 22, INK_LINE, 3.0, 2.2)
 
 
 func _draw_job() -> void:
@@ -1309,15 +1398,16 @@ func _draw_job() -> void:
 		if gesture == "wipe":
 			_draw_tool(Rect2(pointer + Vector2(-36, -78), Vector2(120, 64)), session.tool, true)
 	elif session.current_step() == "solder" and session.has_traces():
-		trace_stage.draw(self, session, anim_t)
+		trace_stage.draw(self, session, anim_t, gesture == "trace")
 		if gesture == "trace":
 			_draw_tool(Rect2(pointer + Vector2(-20, -70), Vector2(110, 56)), "iron", true)
 
 
 func _draw_rack() -> void:
 	# A wooden tool strip along the bottom of the screen.
-	Paint.round_rect(self, RACK_PANEL, 0, Color("6b4a32"), Color("5a3d29"))
-	draw_rect(Rect2(RACK_PANEL.position, Vector2(RACK_PANEL.size.x, 4)), Color(0, 0, 0, 0.25))
+	Paint.round_rect(self, RACK_PANEL, 0, Color("7a5340"), Color("5c3b28"))
+	draw_line(Vector2(0, RACK_PANEL.position.y), Vector2(size.x, RACK_PANEL.position.y), INK_LINE, 3.0)
+	Paint.paper_grain(self, RACK_PANEL, 4, 24)
 	var names: Array = RACK
 	if session != null and session.current_step() == "clean" and not session.clean_parts().is_empty():
 		names = ["sponge", "spray"]
@@ -1331,12 +1421,13 @@ func _draw_rack() -> void:
 			Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), "Workshop", 13, Color(CREAM, 0.6), true)
 			continue
 		if active:
-			Paint.round_rect(self, r.grow(2), 12, AMBER.lightened(0.3), AMBER)
-			Paint.round_outline(self, r.grow(2), 12, Color("a0452f"), 2.5)
+			Paint.round_rect(self, r.grow(2), 18, Color("fff6e4"), Color("f0d7a2"))
+			Paint.round_outline(self, r.grow(2), 18, INK_LINE, 2.5, 1.4)
 		else:
-			Paint.round_rect(self, r, 12, Color("7d5a3e"), Color("6b4a32"))
+			Paint.round_rect(self, r, 18, Color("f6edd8"), Color("e7d3b4"))
+			Paint.round_outline(self, r, 18, INK_LINE, 2.0, 1.4)
 		_draw_tool(Rect2(r.position + Vector2(6, 4), Vector2(r.size.x - 12, r.size.y - 26)), name, active)
-		Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), str(RACK_LABELS[name]), 14, INK if active else CREAM, true)
+		Paint.text_center(self, Rect2(r.position + Vector2(0, r.size.y - 24), Vector2(r.size.x, 20)), str(RACK_LABELS[name]), 14, INK, true)
 
 
 func _draw_lock(c: Vector2) -> void:
@@ -1347,7 +1438,7 @@ func _draw_lock(c: Vector2) -> void:
 ## Draws a tool lying across the given box, pointing right.
 func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 	var cy := r.get_center().y
-	if lifted:
+	if lifted and not (name in ["sponge", "spray"]):
 		Paint.soft_shadow(self, r.grow(-14), 10, Vector2(4, 6), 6, 0.25)
 	match name:
 		"phillips", "torx":
@@ -1392,15 +1483,30 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			draw_circle(cup_c, 11, Color("e07a5f"))
 			draw_circle(cup_c + Vector2(-4, -4), 4, Color(1, 1, 1, 0.35))
 		"sponge":
-			var pad := Rect2(r.position.x + 8, cy - 16, r.size.x * 0.55, 32)
-			Paint.round_rect(self, pad, 12, Color("f2cc8f"), Color("d9b06a"))
-			for i in 3:
-				draw_line(Vector2(pad.position.x + 10 + i * 14, pad.position.y + 6), Vector2(pad.position.x + 10 + i * 14, pad.end.y - 6), Color("c9a24e"), 2.0)
+			# A two-layer kitchen sponge: soft yellow foam on a green scrub pad.
+			var h := minf(r.size.y * 0.62, 46.0)
+			var pad := Rect2(r.get_center() - Vector2(h * 0.95, h * 0.5), Vector2(h * 1.9, h))
+			Paint.round_rect(self, Rect2(pad.position + Vector2(0, h * 0.62), Vector2(pad.size.x, h * 0.38)), 7, Color("7fb069"), Color("5e8f50"))
+			Paint.round_rect(self, Rect2(pad.position, Vector2(pad.size.x, h * 0.66)), 9, Color("f6d77c"), Color("e2bd5a"))
+			for i in 6:
+				var dot := pad.position + Vector2(pad.size.x * (0.15 + 0.14 * i), h * (0.2 + 0.18 * (i % 2)))
+				draw_circle(dot, 2.5, Color("d9b04a"))
+			Paint.round_outline(self, pad, 9, Color("8c6a2a"), 2.0)
 		"spray":
-			var bottle := Rect2(r.position.x + 10, cy - 16, 28, 32)
-			Paint.round_rect(self, bottle, 8, Color("6f8f9a"), Color("4e6a74"))
-			draw_line(Vector2(bottle.end.x, cy - 4), Vector2(r.end.x - 16, cy - 10), Color("d7e8f5"), 4.0, true)
-			draw_circle(Vector2(r.end.x - 14, cy - 12), 5, Color(1, 1, 1, 0.7))
+			# An upright spray bottle: rounded body, label, neck, trigger head and nozzle.
+			var h := minf(r.size.y * 0.92, 72.0)
+			var c := r.get_center()
+			var body := Rect2(c + Vector2(-h * 0.2, -h * 0.12), Vector2(h * 0.4, h * 0.6))
+			Paint.round_rect(self, body, h * 0.1, Color("8fc3d9"), Color("5f97b0"))
+			Paint.round_rect(self, Rect2(body.position + Vector2(h * 0.05, h * 0.14), Vector2(h * 0.3, h * 0.22)), 4, Color("f6ebd7"), Color("e7d3b0"))
+			draw_rect(Rect2(c + Vector2(-h * 0.07, -h * 0.24), Vector2(h * 0.14, h * 0.13)), Color("e8ecef"))
+			var head := Rect2(c + Vector2(-h * 0.14, -h * 0.4), Vector2(h * 0.42, h * 0.17))
+			Paint.round_rect(self, head, 5, Color("e07a5f"), Color("b85a42"))
+			draw_rect(Rect2(Vector2(head.end.x - 2, head.position.y + h * 0.04), Vector2(h * 0.08, h * 0.07)), Color("b85a42"))
+			draw_polyline(PackedVector2Array([c + Vector2(-h * 0.06, -h * 0.23), c + Vector2(-h * 0.2, -h * 0.12), c + Vector2(-h * 0.16, -h * 0.02)]), Color("b85a42"), 4.0, true)
+			if lifted:
+				for k in 4:
+					draw_circle(Vector2(head.end.x + h * (0.14 + 0.08 * k), head.get_center().y + (k - 1.5) * 5.0), 2.5, Color(0.85, 0.95, 1.0, 0.8 - 0.15 * k))
 		"probe":
 			var meter := Rect2(r.position.x + 4, cy - 18, 30, 36)
 			Paint.round_rect(self, meter, 6, Color("f2cc8f"), Color("d9b06a"))
@@ -1411,40 +1517,76 @@ func _draw_tool(r: Rect2, name: String, lifted: bool) -> void:
 			draw_line(Vector2(r.end.x - 16, cy), Vector2(r.end.x - 4, cy), Color("cfc8be"), 3.0, true)
 
 
-## The mat is the parts tray: every removed or waiting piece has its own faint
-## outline on the mat, old parts go in a little bin, and screws in a dish.
+## Ghosts of every piece, then the ones that have already flown to their spots.
+## Screws share one round dish. Nothing else is drawn until it leaves the gadget.
 func _draw_organizer() -> void:
-	var ghost := Color(1, 1, 1, 0.38)
-	var labels := {"part0": "Spare", "part1": "Spare", "face": "Front", "battery": "Battery", "sticker": "Badge"}
-	for key in ["part0", "part1", "face", "battery", "sticker"]:
-		var used := false
-		match key:
-			"part0":
-				used = device.get("parts", []).size() > 0
-			"part1":
-				used = device.get("parts", []).size() > 1
-			"face":
-				used = session.has_face()
-			"battery":
-				used = session.has_battery()
-			"sticker":
-				used = session.has_sticker()
-		if not used:
+	var screws: Array = []
+	for part in MatParts.list(device):
+		if typeof(part) != TYPE_DICTIONARY:
 			continue
-		var cell: Rect2 = Reach.rect(layout["tray"][key])
-		Paint.dashed_round_rect(self, cell.grow(-6), 16, ghost, 2.5)
-		Paint.text_center(self, Rect2(cell.position + Vector2(0, cell.size.y - 24), Vector2(cell.size.x, 18)), str(labels[key]), 13, Color(1, 1, 1, 0.5), true)
-	var discard: Rect2 = Reach.rect(layout["tray"]["discard"])
-	_well(discard.grow(-6), Color("5d6d7a"))
-	Paint.text_center(self, Rect2(discard.position + Vector2(0, 10), Vector2(discard.size.x, 20)), "Old parts", 14, Color(1, 1, 1, 0.75), true)
-	if session.has_shield() and session.shield_off and not session.shield_back:
-		Paint.dashed_round_rect(self, Reach.rect(layout["shield_park"]).grow(-6), 16, ghost, 2.5)
-	var showing_power: bool = session.current_step() == "power_on" or session.powered
-	if not showing_power:
-		Paint.soft_shadow(self, DISH, 36, Vector2(0, 6), 10, 0.35)
-		Paint.round_rect(self, DISH, 36, Color("d8d3cc"), Color("9e978f"))
-		Paint.round_rect(self, DISH.grow(-8), 30, Color("8e8780"), Color("b9b2aa"))
-		Paint.round_outline(self, DISH, 36, Color("6d6660"), 2.0)
+		if str(part.get("role", "")) == "screw":
+			screws.append(part)
+	# The dish goes away once every screw is home again.
+	var all_home := true
+	for part in screws:
+		all_home = all_home and MatParts.is_home(session, part)
+	if not screws.is_empty() and not all_home:
+		var dish := MatParts.rect_of(screws[0])
+		for part in screws:
+			dish = dish.merge(MatParts.rect_of(part))
+		dish = dish.grow(18)
+		_draw_ellipse(dish.get_center() + Vector2(0, 7), dish.size * 0.5, Color(0.12, 0.08, 0.05, 0.28))
+		_draw_ellipse(dish.get_center(), dish.size * 0.5, Color("c4beb4"))
+		var well := dish.grow(-12)
+		_draw_ellipse(well.get_center(), well.size * 0.5, Color("8d877c"))
+		_draw_ellipse_outline(dish.get_center(), dish.size * 0.5, INK_LINE, 2.5)
+		# A couple of worn scratches so the dish reads as old metal.
+		draw_line(dish.get_center() + Vector2(-18, -6), dish.get_center() + Vector2(10, 4), Color(1, 1, 1, 0.28), 1.5)
+		draw_line(dish.get_center() + Vector2(-6, 10), dish.get_center() + Vector2(16, 14), Color(0.2, 0.14, 0.1, 0.35), 1.5)
+	for part in MatParts.list(device):
+		if typeof(part) != TYPE_DICTIONARY:
+			continue
+		var piece_id := str(part.get("id", ""))
+		if gesture == "drag" and gesture_id == "panel_%s" % piece_id:
+			continue
+		if flyers.has("piece_%s" % piece_id) or flyers.has("screw_%s" % piece_id):
+			continue
+		if str(part.get("role", "")) == "screw" and MatParts.parked(session, part):
+			continue
+		if str(part.get("role", "")) == "face" and flyers.has("face"):
+			continue
+		if str(part.get("role", "")) == "battery" and flyers.has("battery"):
+			continue
+		if str(part.get("role", "")) == "shield" and flyers.has("shield"):
+			continue
+		var rect := MatParts.rect_of(part)
+		if MatParts.parked(session, part):
+			MatParts.draw_part(self, MatParts.fit(rect.grow(-6), part), part, 1.0, _piece_dirt(piece_id))
+		elif not MatParts.is_out(session, part):
+			MatParts.draw_part(self, MatParts.fit(rect.grow(-8), part), part, 0.35)
+
+
+## 1 while a piece still needs cleaning, 0 once it's spotless or never dirty.
+func _piece_dirt(piece_id: String) -> float:
+	if session.clean_part(piece_id).is_empty():
+		return 0.0
+	return 0.0 if bool(session.grime_done.get(piece_id, false)) else 1.0
+
+
+func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 48:
+		var ang := TAU * float(i) / 48.0
+		pts.append(center + Vector2(cos(ang) * radius.x, sin(ang) * radius.y))
+	draw_colored_polygon(pts, color)
+
+
+func _draw_ellipse_outline(center: Vector2, radius: Vector2, color: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 49:
+		var ang := TAU * float(i) / 48.0
+		pts.append(center + Vector2(cos(ang) * radius.x, sin(ang) * radius.y))
+	draw_polyline(pts, color, width, true)
 
 
 func _well(r: Rect2, color: Color) -> void:
@@ -1526,7 +1668,9 @@ func _draw_interior() -> void:
 			plate.position += (pointer - gesture_start).limit_length(PULL_DISTANCE * 0.6)
 		_draw_shield(plate)
 	elif session.has_shield() and session.shield_off and not session.shield_back and not flyers.has("shield") and not (gesture == "drag" and gesture_id == "shield"):
-		_draw_shield(Reach.rect(layout["shield_park"]))
+		var rested: Dictionary = MatParts.find(device, "shield")
+		if rested.is_empty():
+			_draw_shield(Reach.rect(layout["shield_park"]))
 	_draw_ribbons()
 	_draw_bay()
 
@@ -1742,7 +1886,7 @@ func _draw_socket(slot: Rect2) -> void:
 		draw_rect(Rect2(x - 3, slot.end.y - 10, 6, 6), Color("c9a25b"))
 
 
-func _draw_chip(r: Rect2, label: String, state: String) -> void:
+func _draw_chip(r: Rect2, label: String, state: String, label_size: int = 16) -> void:
 	var base := Color("f2cc8f")
 	if state == "broken":
 		base = Color("6f5048")
@@ -1773,7 +1917,7 @@ func _draw_chip(r: Rect2, label: String, state: String) -> void:
 		draw_line(r.position + Vector2(14, 8), Vector2(r.end.x - 30, r.position.y + 8), Color(1, 1, 1, 0.45), 3.0)
 	if state == "waiting":
 		text_color = Color(INK, 0.55)
-	Paint.text_center(self, Rect2(r.position + Vector2(4, r.size.y * 0.5 - 2), Vector2(r.size.x - 8, r.size.y * 0.5)), label, 16, text_color, true)
+	Paint.text_center(self, Rect2(r.position + Vector2(2, r.size.y * 0.5 - 2), Vector2(r.size.x - 4, r.size.y * 0.5)), label, label_size, text_color, true)
 	var icon_c := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.32)
 	draw_rect(Rect2(icon_c - Vector2(16, 9), Vector2(32, 18)), base.darkened(0.3 if state != "broken" else 0.1))
 
@@ -1823,7 +1967,7 @@ func _draw_screws() -> void:
 		var key := str(screw_id)
 		var head: String = session.screw_head(key)
 		var home: Vector2 = Reach.rect(layout["screws"][key]).get_center()
-		var dish: Vector2 = Reach.rect(layout["screw_dish"][key]).get_center()
+		var dish: Vector2 = _screw_park(key)
 		var flying := flyers.has("screw_%s" % key)
 		var turned := float(twist.get(key, 0.0))
 		var k := clampf(absf(turned) / TWIST_NEEDED, 0.0, 1.0)
@@ -1861,29 +2005,36 @@ func _draw_tray_tokens() -> void:
 		if not session.installed.get(part_id, false) and not session.loose.has(part_id):
 			if gesture == "drag" and gesture_id == "good_%s" % part_id:
 				Paint.dashed_round_rect(self, home.grow(-10), 12, Color(INK, 0.35), 2.0)
-			else:
+			elif _spares_visible():
 				var ready: bool = session.broken_out.get(part_id, false)
 				# The tray only says which part is spare once the fault is found.
 				var label := part_name if (ready or not readings.is_empty() or session.current_step() == "done") else "Spare part"
-				_draw_chip(home.grow(-18), label, "new" if ready else "waiting")
+				# Big enough to read: the whole name fits on the chip.
+				_draw_chip(home.grow(-8), label, "new" if ready else "waiting", 13)
 		if session.broken_out.get(part_id, false) and not flyers.has("broken_%s" % part_id):
 			var chip := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
 			Paint.round_rect(self, chip, 6, Color("6f5048"), Color("5a3d36"))
 			draw_line(chip.position + Vector2(20, 6), chip.position + Vector2(34, 22), Color("2b1a16"), 2.0)
 			stacked += 1
-	if session.has_face() and session.face_out and not flyers.has("face"):
+	if session.has_face() and session.face_out and not flyers.has("face") and MatParts.find(device, "face").is_empty():
 		var shard := Rect2(discard.position + Vector2(18, 32 + stacked * 18), Vector2(discard.size.x - 36, 22))
 		Paint.round_rect(self, shard, 6, Color(0.75, 0.85, 0.9, 0.8), Color(0.5, 0.6, 0.68, 0.8))
 		draw_polyline(PackedVector2Array([shard.position + Vector2(30, 2), shard.position + Vector2(44, 12), shard.position + Vector2(38, 20)]), Color("2f3d4c"), 2.0)
 	var face_cell: Rect2 = Reach.rect(layout["tray"]["face"])
-	if session.has_face() and not session.face_in and not (gesture == "drag" and gesture_id == "face"):
+	if session.has_face() and MatParts.find(device, "face").is_empty() and not session.face_in and not (gesture == "drag" and gesture_id == "face"):
 		_draw_face(face_cell.grow(-14), "new" if session.face_out else "waiting")
 	var bay_cell: Rect2 = Reach.rect(layout["tray"]["battery"])
-	if session.has_battery() and session.battery_out and not session.battery_in and not flyers.has("battery") and not (gesture == "drag" and gesture_id == "battery"):
+	if session.has_battery() and MatParts.find(device, "battery").is_empty() and session.battery_out and not session.battery_in and not flyers.has("battery") and not (gesture == "drag" and gesture_id == "battery"):
 		_draw_battery(bay_cell.grow(-14))
-	if session.has_sticker() and not session.sticker_on and not sticker_loose and not (gesture == "drag" and gesture_id == "sticker"):
+	if session.has_sticker() and not session.sticker_on and not sticker_loose and session.current_step() == "place_sticker" and not (gesture == "drag" and gesture_id == "sticker"):
 		var well: Rect2 = Reach.rect(layout["tray"]["sticker"])
 		_draw_badge(well.get_center() + Vector2(0, -10), 28, "")
+
+
+## Spare chips stay off the mat until the fix, so take-apart is just the pieces.
+func _spares_visible() -> bool:
+	var step := str(session.current_step())
+	return step in ["diagnose", "swap_parts", "solder", "place_sticker", "shield_on", "clip_ribbons", "battery_in", "close_shell", "rescrew", "face_on", "power_on", "done"]
 
 
 func _draw_power() -> void:
@@ -1918,13 +2069,24 @@ func _draw_flyers() -> void:
 		var to: Vector2 = f["to"]
 		var p := from.lerp(to, e) + Vector2(0, -sin(k * PI) * 90.0)
 		if str(id).begins_with("screw_"):
-			Paint.screw(self, p, 20, k * 8.0, session.screw_head(str(id).trim_prefix("screw_")))
+			if BarleyArt.is_barley(device):
+				BarleyArt.draw_id(self, str(id).trim_prefix("screw_"), p, k * 4.0)
+			else:
+				Paint.screw(self, p, 20, k * 8.0, session.screw_head(str(id).trim_prefix("screw_")))
 		elif str(id) == "battery":
 			_draw_battery(Rect2(p - Vector2(70, 34), Vector2(140, 68)))
 		elif str(id) == "shield":
 			_draw_shield(Rect2(p - Vector2(100, 70), Vector2(200, 140)))
 		elif str(id) == "face":
 			_draw_face(Rect2(p - Vector2(90, 60), Vector2(180, 120)), "cracked")
+		elif str(id).begins_with("piece_") and BarleyArt.is_barley(device):
+			var pid := str(id).trim_prefix("piece_")
+			BarleyArt.draw_id(self, pid, p, float(BarleyArt.ANGLES.get(pid, 0.0)) + k * 0.4, BarleyArt.piece_dirty(session, pid), BarleyArt.board_fixed(session))
+		elif str(id).begins_with("piece_"):
+			var flying: Dictionary = MatParts.by_id(device, str(id).trim_prefix("piece_"))
+			var spot := MatParts.rect_of(flying)
+			var size := spot.size if spot.size.x > 8.0 else Vector2(120, 80)
+			MatParts.draw_part(self, Rect2(p - size * 0.5, size), flying, 1.0, _piece_dirt(str(id).trim_prefix("piece_")))
 		else:
 			_draw_chip(Rect2(p - Vector2(60, 36), Vector2(120, 72)), "", "broken")
 
@@ -1950,7 +2112,7 @@ func _draw_guide() -> void:
 	if step == "rescrew":
 		var sid := target_id.trim_prefix("screw_")
 		if seated.has(sid):
-			_draw_twist_guide(Reach.rect(layout["screws"][sid]).get_center())
+			_draw_twist_guide(_screw_hit(sid).get_center())
 			return
 	var rect := Rect2()
 	var found := false
@@ -2104,22 +2266,52 @@ func _draw_card() -> void:
 ## The sticky note: gadget name, which part of the job you're on, and a
 ## counter with a little progress bar, like a jotted checklist.
 func _draw_note() -> void:
+	if BarleyArt.is_barley(device):
+		_draw_painted_note()
+		return
 	var r := NOTE
-	Paint.soft_shadow(self, r, 8, Vector2(4, 8), 10, 0.35)
-	Paint.round_rect(self, r, 8, Color("fbe7a1"), Color("f2d77c"))
-	Paint.round_outline(self, r, 8, Color("c9a24e"), 2.0)
-	for i in 7:
-		draw_circle(r.position + Vector2(24 + i * 36, 6), 5, Color("8c7a5e"))
-		draw_arc(r.position + Vector2(24 + i * 36, 2), 6, PI, TAU, 10, Color("6d6660"), 2.0, true)
+	var pivot := r.get_center()
+	draw_set_transform(pivot, -0.05, Vector2.ONE)
+	var local := Rect2(-r.size * 0.5, r.size)
+	Paint.soft_shadow(self, local, 6, Vector2(3, 8), 8, 0.3)
+	Paint.round_rect(self, local, 4, Color("f4e2b4"), Color("e4c98a"))
+	Paint.wash(self, local, Color(0.72, 0.5, 0.2, 0.12), 8, 3)
+	Paint.paper_grain(self, local, 12, 18)
+	Paint.round_outline(self, local, 4, INK_LINE, 2.2, 2.0)
+	draw_line(local.position + Vector2(8, 2), local.position + Vector2(local.size.x - 8, 5), Color("e7d3a4"), 4.0)
 	var phase := _phase()
-	Paint.text_left(self, r.position + Vector2(14, 40), str(device.get("name", "")), 18, INK, r.size.x - 24, true)
+	Paint.text_left(self, local.position + Vector2(16, 42), str(device.get("name", "")), 20, INK, local.size.x - 28, true)
 	var counter := "%s  %d/%d" % [phase["name"], phase["done"], phase["total"]] if int(phase["total"]) > 0 else str(phase["name"])
-	Paint.text_left(self, r.position + Vector2(14, 68), counter, 16, Color("a0452f"), r.size.x - 24, true)
-	var bar := Rect2(r.position + Vector2(14, 82), Vector2(r.size.x - 28, 14))
-	Paint.round_rect(self, bar, 7, Color("e8d39a"), Color("dcc27f"))
+	Paint.text_left(self, local.position + Vector2(16, 72), counter, 18, Color("6b3a28"), local.size.x - 28, true)
+	draw_line(local.position + Vector2(16, 80), local.position + Vector2(16 + minf(120.0, local.size.x * 0.45), 82), INK_LINE, 1.6)
+	var bar := Rect2(local.position + Vector2(16, 90), Vector2(local.size.x - 32, 12))
+	Paint.round_rect(self, bar, 6, Color("e6d2a4"), Color("d8c08a"))
 	var k := 1.0 if int(phase["total"]) == 0 else float(phase["done"]) / float(phase["total"])
 	if k > 0.0:
-		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(14.0, bar.size.x * k), bar.size.y)), 7, MOSS.lightened(0.15), MOSS)
+		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(12.0, bar.size.x * k), bar.size.y)), 6, MOSS.lightened(0.12), MOSS)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The painted note keeps its own shape, up in the corner clear of Back and Hint.
+func _draw_painted_note() -> void:
+	# Above the top-right screw, so the note never covers a twist spot or the trace title.
+	var paper := Rect2(552, 6, 156, 122)
+	var pivot := paper.get_center()
+	draw_set_transform(pivot, -0.04, Vector2.ONE)
+	var local := Rect2(-paper.size * 0.5, paper.size)
+	var note := BarleyArt.texture("ui_sticky_note.png")
+	if note != null:
+		draw_texture_rect(note, local, false)
+	var phase := _phase()
+	Paint.text_left(self, local.position + Vector2(14, 22), str(device.get("name", "")), 16, INK, local.size.x - 26, true)
+	var counter := "%s  %d/%d" % [phase["name"], phase["done"], phase["total"]] if int(phase["total"]) > 0 else str(phase["name"])
+	Paint.text_left(self, local.position + Vector2(14, 48), counter, 14, Color("6b3a28"), local.size.x - 26, true)
+	var bar := Rect2(local.position + Vector2(14, 78), Vector2(local.size.x - 28, 10))
+	Paint.round_rect(self, bar, 6, Color("e6d2a4"), Color("d8c08a"))
+	var k := 1.0 if int(phase["total"]) == 0 else float(phase["done"]) / float(phase["total"])
+	if k > 0.0:
+		Paint.round_rect(self, Rect2(bar.position, Vector2(maxf(12.0, bar.size.x * k), bar.size.y)), 6, MOSS.lightened(0.12), MOSS)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 const PHASES := {
@@ -2143,12 +2335,18 @@ func _phase() -> Dictionary:
 	var tally := [0, 0]
 	match name:
 		"Take apart":
-			_count(tally, s.screws_out)
-			_count_one(tally, s.has_face(), s.face_out)
-			_count_one(tally, true, s.shell_open)
-			_count_one(tally, s.has_battery(), s.battery_out)
-			_count(tally, s.ribbons_open)
-			_count_one(tally, s.has_shield(), s.shield_off)
+			if not MatParts.list(device).is_empty():
+				for part in MatParts.list(device):
+					tally[1] += 1
+					if MatParts.is_out(s, part):
+						tally[0] += 1
+			else:
+				_count(tally, s.screws_out)
+				_count_one(tally, s.has_face(), s.face_out)
+				_count_one(tally, true, s.shell_open)
+				_count_one(tally, s.has_battery(), s.battery_out)
+				_count(tally, s.ribbons_open)
+				_count_one(tally, s.has_shield(), s.shield_off)
 		"Clean":
 			_count(tally, s.grime_done)
 		"Fix":
@@ -2161,12 +2359,18 @@ func _phase() -> Dictionary:
 				_count(tally, s.joints)
 			_count_one(tally, s.has_sticker(), s.sticker_on)
 		"Put back":
-			_count_one(tally, s.has_shield(), s.shield_back)
-			_count(tally, s.ribbons_shut)
-			_count_one(tally, s.has_battery(), s.battery_in)
-			_count_one(tally, true, s.shell_closed)
-			_count(tally, s.screws_in)
-			_count_one(tally, s.has_face(), s.face_in)
+			if not MatParts.list(device).is_empty():
+				for part in MatParts.list(device):
+					tally[1] += 1
+					if MatParts.is_home(s, part):
+						tally[0] += 1
+			else:
+				_count_one(tally, s.has_shield(), s.shield_back)
+				_count(tally, s.ribbons_shut)
+				_count_one(tally, s.has_battery(), s.battery_in)
+				_count_one(tally, true, s.shell_closed)
+				_count(tally, s.screws_in)
+				_count_one(tally, s.has_face(), s.face_in)
 		"Power on":
 			_count_one(tally, true, s.powered)
 	return {"name": name, "done": tally[0], "total": tally[1]}
@@ -2268,18 +2472,25 @@ func _card_shell() -> Array:
 	root.add_child(center)
 	var card := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = CREAM
-	style.set_corner_radius_all(26)
+	style.bg_color = Color("f7f0e2")
+	style.set_corner_radius_all(22)
 	style.set_border_width_all(3)
-	style.border_color = Color("c99d65")
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 18
+	style.border_color = Color("3a2a22")
+	style.shadow_color = Color(0.15, 0.08, 0.04, 0.35)
+	style.shadow_size = 16
 	style.shadow_offset = Vector2(0, 8)
 	style.content_margin_left = 40
 	style.content_margin_right = 40
 	style.content_margin_top = 30
 	style.content_margin_bottom = 30
 	card.add_theme_stylebox_override("panel", style)
+	card.draw.connect(func() -> void:
+		if card.has_meta("painted"):
+			return
+		var paper := Rect2(Vector2.ZERO, card.size)
+		Paint.paper_grain(card, paper, 5, 36)
+		Paint.wash(card, paper, Color(0.72, 0.55, 0.32, 0.06), 3, 4)
+	)
 	center.add_child(card)
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2393,16 +2604,13 @@ func _build_intro() -> void:
 	go.text = "Let's fix it"
 	go.custom_minimum_size = Vector2(260, 72)
 	go.size_flags_horizontal = SIZE_SHRINK_CENTER
-	go.add_theme_stylebox_override("normal", _primary_box(Color("e07a5f")))
-	go.add_theme_stylebox_override("hover", _primary_box(Color("e07a5f").lightened(0.1)))
-	go.add_theme_stylebox_override("pressed", _primary_box(Color("e07a5f").darkened(0.15)))
-	go.add_theme_color_override("font_color", CREAM)
-	go.add_theme_color_override("font_hover_color", CREAM)
+	go.add_theme_font_override("font", Paint.bold())
 	go.pressed.connect(func() -> void:
 		audio.play("ui")
 		_dismiss_intro()
 	)
 	box.add_child(go)
+	_painted_card(intro)
 
 
 ## The owner's note that comes with each gadget. Text comes from the device JSON.
@@ -2419,10 +2627,13 @@ func _build_arrival() -> void:
 	arrival_portrait.mouse_filter = MOUSE_FILTER_IGNORE
 	arrival_portrait.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, arrival_portrait.size)
-		Paint.round_rect(arrival_portrait, r, 20, Color("f2cc8f"), Color("e2bd87"))
 		var owner := StoryScene.owner_of(device)
-		var color := Color.html(str(owner.get("color", "c9869a")))
-		StoryScene.draw_person(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 12), 1.0, color, str(owner.get("name", "")).hash(), anim_t)
+		if StoryScene.is_walter(owner):
+			BarleyArt.draw_portrait(arrival_portrait, r, false)
+		else:
+			Paint.round_rect(arrival_portrait, r, 20, Color("f2cc8f"), Color("e2bd87"))
+			var color := Color.html(str(owner.get("color", "c9869a")))
+			StoryScene.draw_person(arrival_portrait, Vector2(r.size.x * 0.5, r.size.y - 12), 1.0, color, str(owner.get("name", "")).hash(), anim_t)
 	)
 	top.add_child(arrival_portrait)
 	var text_col := VBoxContainer.new()
@@ -2458,7 +2669,7 @@ func _build_arrival() -> void:
 	problem_box.add_child(arrival_problem)
 	var go := Button.new()
 	go.text = "Let's take a look"
-	go.custom_minimum_size = Vector2(280, 64)
+	go.custom_minimum_size = Vector2(280, 72)
 	go.size_flags_horizontal = SIZE_SHRINK_CENTER
 	go.add_theme_stylebox_override("normal", _primary_box(MOSS))
 	go.add_theme_stylebox_override("hover", _primary_box(MOSS.lightened(0.1)))
@@ -2472,8 +2683,56 @@ func _build_arrival() -> void:
 	box.add_child(go)
 
 
+## Walter's portrait sits beside his note so the painted card stays wide.
+func _row_walter(portrait: Control, text_col: Node) -> void:
+	var top := portrait.get_parent()
+	if top == null or text_col == null or text_col.get_parent() != top:
+		return
+	if top.get_child_count() > 0 and top.get_child(0) is HBoxContainer:
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.remove_child(portrait)
+	top.remove_child(text_col)
+	if text_col is Control:
+		text_col.custom_minimum_size = Vector2(280, 0)
+		text_col.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(portrait)
+	row.add_child(text_col)
+	top.add_child(row)
+	top.move_child(row, 0)
+
+
+func _painted_card(root: Control) -> void:
+	if root.get_child_count() < 2:
+		return
+	var center := root.get_child(1)
+	if center.get_child_count() < 1:
+		return
+	var card := center.get_child(0)
+	var tex := BarleyArt.texture("ui_dialogue_card.png")
+	if tex == null:
+		return
+	var style := StyleBoxTexture.new()
+	style.texture = tex
+	# The leaf and the heart sit in the corners, so those stay unstretched.
+	style.set_texture_margin_all(88)
+	style.set_content_margin_all(20)
+	card.add_theme_stylebox_override("panel", style)
+	card.set_meta("painted", true)
+
+
 func _fill_arrival(owner: Dictionary) -> void:
-	arrival_title.text = "A note from %s" % str(owner.get("name", "a friend"))
+	var walter := StoryScene.is_walter(owner)
+	arrival_title.visible = true
+	arrival_title.text = str(owner.get("name", "Walter")) if walter else "A note from %s" % str(owner.get("name", "a friend"))
+	arrival_portrait.custom_minimum_size = Vector2(220, 286) if walter else Vector2(150, 190)
+	if walter:
+		arrival_note.custom_minimum_size = Vector2(280, 0)
+		arrival_problem.custom_minimum_size = Vector2(250, 0)
+		_painted_card(arrival)
+		_row_walter(arrival_portrait, arrival_title.get_parent())
 	arrival_note.text = str(owner.get("note", ""))
 	arrival_problem.text = "What's wrong: \"%s\"" % str(owner.get("problem", ""))
 	arrival_portrait.queue_redraw()

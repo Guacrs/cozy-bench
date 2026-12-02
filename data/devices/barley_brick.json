@@ -1,0 +1,287 @@
+{
+  "id": "barley_brick",
+  "order": 1,
+  "day": 1,
+  "name": "Barley Brick",
+  "kind": "handheld",
+  "art": "brick",
+  "flavor": "A rounded pocket console with a moss-green window. Walter's rainy-day racer.",
+  "palette": {
+    "body": "e6dccb",
+    "accent": "e2b15a",
+    "screen": "8fb56a",
+    "ink": "3a2a22"
+  },
+  "screws": [
+    "s0",
+    "s1",
+    "s2",
+    "s3"
+  ],
+  "clean_parts": [
+    {
+      "id": "cartridge",
+      "name": "Story Card",
+      "tool": "sponge",
+      "shape": "shell",
+      "clean": "d9c7a6"
+    },
+    {
+      "id": "battery_door",
+      "name": "Battery Door",
+      "tool": "sponge",
+      "shape": "door",
+      "clean": "d4cbb8"
+    },
+    {
+      "id": "batteries",
+      "name": "Cells",
+      "tool": "sponge",
+      "shape": "battery",
+      "clean": "d9d3c6"
+    },
+    {
+      "id": "back_cover",
+      "name": "Back Shell",
+      "tool": "sponge",
+      "shape": "cover",
+      "clean": "cfc3ae"
+    }
+  ],
+  "parts": [
+    {
+      "id": "contact_tab",
+      "name": "Contact Tab",
+      "slot": "slot_a"
+    }
+  ],
+  "grime": [
+    "g0",
+    "g1",
+    "g2"
+  ],
+  "screw_head": "phillips",
+  "solder": [
+    "j0"
+  ],
+  "traces": {
+    "joints": {
+      "a": [
+        360,
+        420
+      ],
+      "b": [
+        560,
+        420
+      ],
+      "c": [
+        360,
+        640
+      ],
+      "d": [
+        560,
+        760
+      ]
+    },
+    "lines": [
+      [
+        "a",
+        "b"
+      ],
+      [
+        "a",
+        "c"
+      ],
+      [
+        "b",
+        "d"
+      ]
+    ]
+  },
+  "owner": {
+    "name": "Walter",
+    "color": "5f7d55",
+    "note": "Hello, I'm Walter. Theo and I raced this Barley Brick on every rainy summer afternoon.\nThat little tune meant the day could begin.",
+    "problem": "The old cells left a green crust on the contacts, and a copper line on the board is open. It only blinks.",
+    "thanks": "There it is. Theo will hear our rainy-day tune again. Thank you for being so gentle with it.",
+    "look": {
+      "who": "walter"
+    },
+    "scene": {
+      "place": "room",
+      "time": "dusk",
+      "fx": "notes"
+    }
+  },
+  "mat_parts": [
+    {
+      "id": "cartridge",
+      "name": "Story Card",
+      "shape": "shell",
+      "role": "panel",
+      "color": "d9c7a6",
+      "slot": {
+        "x": 559,
+        "y": 516,
+        "w": 100,
+        "h": 106
+      }
+    },
+    {
+      "id": "battery_door",
+      "name": "Battery Door",
+      "shape": "door",
+      "role": "panel",
+      "color": "d4cbb8",
+      "slot": {
+        "x": 382,
+        "y": 630,
+        "w": 72,
+        "h": 93
+      }
+    },
+    {
+      "id": "batteries",
+      "name": "Cells",
+      "shape": "battery",
+      "role": "panel",
+      "color": "d9d3c6",
+      "slot": {
+        "x": 149,
+        "y": 307,
+        "w": 90,
+        "h": 114
+      }
+    },
+    {
+      "id": "back_cover",
+      "name": "Back Shell",
+      "shape": "cover",
+      "role": "panel",
+      "color": "cfc3ae",
+      "slot": {
+        "x": 81,
+        "y": 603,
+        "w": 282,
+        "h": 233
+      }
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "shape": "board",
+      "role": "panel",
+      "color": "2f6b4f",
+      "slot": {
+        "x": 540,
+        "y": 349,
+        "w": 143,
+        "h": 120
+      }
+    },
+    {
+      "id": "screen",
+      "name": "Window",
+      "shape": "glass",
+      "role": "panel",
+      "color": "8fb56a",
+      "slot": {
+        "x": 93,
+        "y": 456,
+        "w": 145,
+        "h": 114
+      }
+    },
+    {
+      "id": "dpad",
+      "name": "Cross Pad",
+      "shape": "button",
+      "role": "panel",
+      "color": "3c3834",
+      "slot": {
+        "x": 359,
+        "y": 269,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "button_coral",
+      "name": "Coral Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "e07a5f",
+      "slot": {
+        "x": 377,
+        "y": 737,
+        "w": 72,
+        "h": 72
+      }
+    },
+    {
+      "id": "button_mustard",
+      "name": "Mustard Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "e2b15a",
+      "slot": {
+        "x": 252,
+        "y": 263,
+        "w": 75,
+        "h": 76
+      }
+    },
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 489,
+        "y": 693,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 573,
+        "y": 693,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 489,
+        "y": 777,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 573,
+        "y": 777,
+        "w": 76,
+        "h": 76
+      }
+    }
+  ]
+}

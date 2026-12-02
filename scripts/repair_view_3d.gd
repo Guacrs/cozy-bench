@@ -47,10 +47,16 @@ func _ready() -> void:
 	key.rotation_degrees = Vector3(-38, -32, 0)
 	sub.add_child(key)
 	var fill := DirectionalLight3D.new()
-	fill.light_color = Color(0.7, 0.8, 1.0)
-	fill.light_energy = 0.35
+	fill.light_color = Color(0.85, 0.78, 0.62)
+	fill.light_energy = 0.22
 	fill.rotation_degrees = Vector3(-10, 140, 0)
 	sub.add_child(fill)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.8, 0.5)
+	lamp.light_energy = 1.6
+	lamp.omni_range = 9.0
+	lamp.position = Vector3(-2.4, 2.6, 2.4)
+	sub.add_child(lamp)
 	model = GadgetModel.new()
 	sub.add_child(model)
 	visibility_changed.connect(func() -> void:
@@ -98,11 +104,17 @@ func _press(point: Vector2) -> void:
 			return
 	var step: String = session.current_step()
 
+	# A piece waiting on the mat, dragged back onto the gadget.
+	if step == "close_shell":
+		var cover: Dictionary = MatParts.next_return(session)
+		if not cover.is_empty() and MatParts.rect_of(cover).has_point(point):
+			_begin_drag("panel_%s" % str(cover.get("id", "")), [{"id": "panel_%s" % str(cover.get("id", "")), "rect": MatParts.rect_of(cover)}], point)
+			return
 	# Flat pieces off to the side: the screw dish, the parts tray and Power.
 	if step == "rescrew":
 		for raw in device.get("screws", []):
 			var id := str(raw)
-			if not session.screws_in.get(id, false) and not seated.has(id) and Reach.rect(layout["screw_dish"][id]).has_point(point):
+			if not session.screws_in.get(id, false) and not seated.has(id) and _screw_spot(id).has_point(point):
 				_seat_screw_3d(id)
 				return
 	if step == "power_on" and Reach.rect(layout["power"]).has_point(point):
@@ -196,6 +208,21 @@ func _release() -> void:
 		return
 	if gesture == "drag":
 		var id := gesture_id
+		if id.begins_with("panel_"):
+			var shell := Bench3D.find(_targets(), "shell")
+			var near: bool = not shell.is_empty() and shell["visible"] and pointer.distance_to(shell["center"]) <= float(shell["radius"]) + 80.0
+			if near and session.return_panel(id.trim_prefix("panel_")):
+				_progress_made()
+				_juice(shell["center"], "snap")
+			elif shell.is_empty() or not shell["visible"]:
+				_toast("Turn the back toward you, then drop the piece on it.")
+				boost_until = _now() + 3.0
+			else:
+				_slip("Drop it back on the gadget.")
+			_end_gesture()
+			_refresh_hint()
+			queue_redraw()
+			return
 		var list := _targets()
 		var spot_id := "sticker_spot" if id == "sticker" else "slot_for_%s" % id.trim_prefix("good_")
 		var spot := Bench3D.find(list, spot_id)
@@ -236,7 +263,7 @@ func _seat_screw_3d(id: String) -> void:
 	seated[id] = true
 	var t := Bench3D.find(_targets(), "screw_%s" % id)
 	var to: Vector2 = t.get("center", VIEW.get_center())
-	_fly("screw_%s" % id, Reach.rect(layout["screw_dish"][id]).get_center(), to)
+	_fly("screw_%s" % id, _screw_park(id), to)
 	audio.play("tick")
 	_progress_made()
 	if not t.is_empty() and not t["visible"]:
@@ -345,6 +372,19 @@ func _draw() -> void:
 	_draw_job()
 	_draw_card()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	Paint.vignette(self, Rect2(Vector2.ZERO, size), 0.38)
+
+
+## Where a screw waiting in the dish is drawn, as a 76 px touch spot.
+func _screw_spot(id: String) -> Rect2:
+	return Rect2(_screw_park(id) - Vector2(38, 38), Vector2(76, 76))
+
+
+func _remove_origin() -> Vector2:
+	var shell := Bench3D.find(_targets(), "shell")
+	if not shell.is_empty():
+		return shell["center"]
+	return VIEW.get_center()
 
 
 func _model_screen_rect() -> Rect2:
@@ -369,7 +409,7 @@ func _draw_dish_screws() -> void:
 	for raw in device.get("screws", []):
 		var id := str(raw)
 		if session.screws_out.get(id, false) and not session.screws_in.get(id, false) and not seated.has(id) and not flyers.has("screw_%s" % id):
-			Paint.screw(self, Reach.rect(layout["screw_dish"][id]).get_center(), 19, float(id.hash() % 5), session.screw_head(id))
+			Paint.screw(self, _screw_park(id), 19, float(id.hash() % 5), session.screw_head(id))
 
 
 ## Rings, readings and hold meters drawn over the 3D view, pinned to the parts.
@@ -418,7 +458,7 @@ func _draw_guide() -> void:
 	if step == "rescrew":
 		var sid := target_id.trim_prefix("screw_")
 		if not seated.has(sid):
-			var dc: Vector2 = Reach.rect(layout["screw_dish"][sid]).get_center()
+			var dc: Vector2 = _screw_park(sid)
 			_draw_ripples(dc, 1.2)
 			_draw_finger(dc + Vector2(12, 16))
 			return

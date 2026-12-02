@@ -7,7 +7,9 @@ const Paint = preload("res://scripts/paint.gd")
 const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
 const BOARD := Color("2f5d50")
 const RADIUS := 44.0
-## Screw positions relative to the housing's top-left corner; they match data/layout.json.
+## Screw bosses in the 500x380 art space. The bench scales that art onto device_body,
+## and layout.json hit areas sit on the scaled bosses.
+const ART_SIZE := Vector2(500, 380)
 const SCREW_SPOTS := {
 	"s0": Vector2(22, 22), "s1": Vector2(478, 22), "s2": Vector2(22, 342), "s3": Vector2(478, 342),
 	"s4": Vector2(250, 22), "s5": Vector2(250, 342), "s6": Vector2(22, 182), "s7": Vector2(478, 182),
@@ -15,6 +17,16 @@ const SCREW_SPOTS := {
 
 
 static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool, t: float = 0.0) -> void:
+	var scale := Vector2(body.size.x / ART_SIZE.x, body.size.y / ART_SIZE.y)
+	if scale.distance_to(Vector2.ONE) > 0.02:
+		ci.draw_set_transform(body.position, 0.0, scale)
+		_draw_native(ci, device, Rect2(Vector2.ZERO, ART_SIZE), opened, powered, t)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		_draw_native(ci, device, body, opened, powered, t)
+
+
+static func _draw_native(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, powered: bool, t: float = 0.0) -> void:
 	var palette: Dictionary = device.get("palette", {})
 	var body_color := _color(palette, "body", "c4894f")
 	var accent := _color(palette, "accent", "f2cc8f")
@@ -48,7 +60,10 @@ static func draw(ci: CanvasItem, device: Dictionary, body: Rect2, opened: bool, 
 		"speaker":
 			_speaker(ci, body, body_color, accent, screen, powered, t)
 		_:
-			_handheld(ci, body, body_color, accent, screen, powered, t)
+			if str(device.get("art", "")) == "brick":
+				_brick(ci, body, body_color, accent, screen, powered, t)
+			else:
+				_handheld(ci, body, body_color, accent, screen, powered, t)
 	_status_led(ci, body.position + Vector2(136, 24), powered, t)
 	for sticker in device.get("_stickers", []):
 		if sticker is Dictionary:
@@ -190,6 +205,28 @@ static func _happy_face(ci: CanvasItem, c: Vector2, size: float, color: Color, t
 	ci.draw_rect(Rect2(c + Vector2(-size * 0.42, -size * 0.25 - eye_h * 0.5), Vector2(size * 0.14, eye_h)), color)
 	ci.draw_rect(Rect2(c + Vector2(size * 0.28, -size * 0.25 - eye_h * 0.5), Vector2(size * 0.14, eye_h)), color)
 	ci.draw_arc(c + Vector2(0, size * 0.02), size * 0.34, 0.35, PI - 0.35, 16, color, maxf(3.0, size * 0.08), true)
+
+
+## A rounded pocket console: wide window, stacked buttons, card at the bottom.
+static func _brick(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:
+	var shell := Rect2(body.position + Vector2(60, 80), Vector2(380, 200))
+	Paint.round_rect(ci, shell, 48, body_color.lightened(0.08), body_color.darkened(0.1))
+	Paint.round_outline(ci, shell, 48, Color("3a2a22"), 3.0, 1.6)
+	var glass := Rect2(shell.position + Vector2(28, 22), Vector2(168, 78))
+	_glass(ci, glass, 14, screen, Color("6e9454"), powered, t)
+	var sp := shell.position + Vector2(214, 48)
+	for i in 5:
+		ci.draw_circle(sp + Vector2(float(i) * 22, 0), 4.0, Color("3a2a22"))
+	var dp := shell.position + Vector2(64, 148)
+	var arm := Color("3c3834")
+	ci.draw_rect(Rect2(dp - Vector2(26, 9), Vector2(52, 18)), arm)
+	ci.draw_rect(Rect2(dp - Vector2(9, 26), Vector2(18, 52)), arm)
+	ci.draw_circle(dp, 6, arm.lightened(0.1))
+	Paint.dome(ci, shell.position + Vector2(300, 108), 16, Color("e07a5f"))
+	Paint.dome(ci, shell.position + Vector2(300, 152), 16, accent)
+	var card := Rect2(shell.position + Vector2(140, shell.size.y - 6), Vector2(100, 18))
+	Paint.round_rect(ci, card, 4, Color("d9c7a6"), Color("c4b08e"))
+	Paint.round_outline(ci, card, 4, Color("3a2a22"), 1.5, 1.0)
 
 
 static func _handheld(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, screen: Color, powered: bool, t: float) -> void:

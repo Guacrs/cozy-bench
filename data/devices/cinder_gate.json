@@ -26,46 +26,39 @@
   ],
   "clean_parts": [
     {
-      "id": "shell",
-      "name": "Shell",
+      "id": "ring",
+      "name": "Lens Ring",
+      "tool": "sponge",
+      "shape": "ring",
+      "clean": "f2c14e"
+    },
+    {
+      "id": "shell_l",
+      "name": "Left Shell",
       "tool": "sponge",
       "shape": "shell",
       "clean": "d4654a"
     },
     {
-      "id": "face",
-      "name": "Face Plate",
+      "id": "shell_r",
+      "name": "Right Shell",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f2c14e"
+      "shape": "shell",
+      "clean": "d4654a"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "grip",
-      "name": "Grip",
+      "id": "door",
+      "name": "Battery Door",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f2c14e"
+      "shape": "door",
+      "clean": "d4654a"
     },
     {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "cap",
-      "name": "End Cap",
+      "id": "board",
+      "name": "Board",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f2c14e"
+      "shape": "board",
+      "clean": "2f5d50"
     }
   ],
   "parts": [
@@ -172,5 +165,163 @@
       "time": "dusk",
       "fx": "stars"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s6",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s7",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell_l",
+      "name": "Left Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "d4654a",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "shell_r",
+      "name": "Right Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "d4654a",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "ring",
+      "name": "Lens Ring",
+      "shape": "ring",
+      "role": "panel",
+      "color": "f2c14e",
+      "slot": {
+        "x": 18,
+        "y": 440,
+        "w": 330,
+        "h": 96
+      }
+    },
+    {
+      "id": "door",
+      "name": "Battery Door",
+      "shape": "door",
+      "role": "panel",
+      "color": "d4654a",
+      "slot": {
+        "x": 368,
+        "y": 440,
+        "w": 332,
+        "h": 96
+      }
+    },
+    {
+      "id": "r0",
+      "name": "Ribbon",
+      "shape": "ribbon",
+      "role": "ribbon",
+      "color": "e0a040",
+      "slot": {
+        "x": 368,
+        "y": 548,
+        "w": 332,
+        "h": 96
+      }
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "shape": "board",
+      "role": "shield",
+      "color": "2f5d50",
+      "slot": {
+        "x": 18,
+        "y": 548,
+        "w": 330,
+        "h": 96
+      }
+    }
+  ]
 }

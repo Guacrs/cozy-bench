@@ -23,6 +23,7 @@ Progress="*res://scripts/progress_store.gd"
 
 window/size/viewport_width=720
 window/size/viewport_height=1280
+window/per_pixel_transparency/allowed=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 window/handheld/orientation=1
@@ -36,5 +37,6 @@ pointing/emulate_mouse_from_touch=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+limits/opengl/max_lights_per_object=2
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.227, 0.176, 0.133, 1)

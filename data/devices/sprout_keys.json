@@ -23,45 +23,31 @@
   ],
   "clean_parts": [
     {
-      "id": "deck",
-      "name": "Deck",
+      "id": "shell",
+      "name": "Key Shell",
       "tool": "sponge",
       "shape": "shell",
       "clean": "9cc5a1"
     },
     {
       "id": "plate",
-      "name": "Plate",
+      "name": "Back Plate",
       "tool": "sponge",
       "shape": "panel",
-      "clean": "f6ebd7"
+      "clean": "9cc5a1"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "rail",
-      "name": "Rail",
+      "id": "keys_cell",
+      "name": "Keypad Battery",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f6ebd7"
+      "shape": "battery",
+      "clean": "7fb0c9"
     },
     {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "lip",
-      "name": "Lip",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "f6ebd7"
     }
   ],
@@ -98,5 +84,111 @@
       "time": "day",
       "fx": "sparkles"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell",
+      "name": "Key Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "9cc5a1",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "plate",
+      "name": "Back Plate",
+      "shape": "panel",
+      "role": "panel",
+      "color": "9cc5a1",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "f6ebd7",
+      "slot": {
+        "x": 400,
+        "y": 468,
+        "w": 180,
+        "h": 160
+      }
+    },
+    {
+      "id": "keys_cell",
+      "name": "Keypad Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 360,
+        "h": 190
+      }
+    }
+  ]
 }

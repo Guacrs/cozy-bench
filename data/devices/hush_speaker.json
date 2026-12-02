@@ -24,46 +24,25 @@
   ],
   "clean_parts": [
     {
-      "id": "cabinet",
-      "name": "Cabinet",
+      "id": "shell",
+      "name": "Speaker Shell",
       "tool": "sponge",
       "shape": "shell",
       "clean": "d9a38f"
     },
     {
-      "id": "baffle",
-      "name": "Baffle",
+      "id": "board",
+      "name": "Board",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f6ebd7"
+      "shape": "board",
+      "clean": "2f5d50"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "trim",
-      "name": "Trim",
+      "id": "hush_cell",
+      "name": "Speaker Battery",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f6ebd7"
-    },
-    {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "foot",
-      "name": "Foot",
-      "tool": "sponge",
-      "shape": "panel",
-      "clean": "f6ebd7"
+      "shape": "battery",
+      "clean": "7fb0c9"
     }
   ],
   "parts": [
@@ -169,5 +148,111 @@
       "time": "night",
       "fx": "notes"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s4",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s6",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s7",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "shell",
+      "name": "Speaker Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "d9a38f",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "hush_cell",
+      "name": "Speaker Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 360,
+        "h": 190
+      }
+    },
+    {
+      "id": "r0",
+      "name": "Ribbon",
+      "shape": "ribbon",
+      "role": "ribbon",
+      "color": "e0a040",
+      "slot": {
+        "x": 400,
+        "y": 468,
+        "w": 180,
+        "h": 160
+      }
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "shape": "board",
+      "role": "shield",
+      "color": "2f5d50",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    }
+  ]
 }

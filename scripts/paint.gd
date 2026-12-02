@@ -59,10 +59,56 @@ static func round_rect(ci: CanvasItem, r: Rect2, radius: float, top: Color, bott
 	ci.draw_polygon(pts, cols)
 
 
-static func round_outline(ci: CanvasItem, r: Rect2, radius: float, color: Color, width: float = 2.0) -> void:
+static func round_outline(ci: CanvasItem, r: Rect2, radius: float, color: Color, width: float = 2.0, wobble: float = 1.7) -> void:
 	var pts := round_rect_points(r, radius)
+	if wobble > 0.15 and pts.size() > 2:
+		pts = _wobble(pts, wobble, int(r.position.x * 3.0 + r.position.y * 7.0 + r.size.x))
 	pts.append(pts[0])
 	ci.draw_polyline(pts, color, width, true)
+
+
+static func _wobble(pts: PackedVector2Array, amount: float, seed: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in pts.size():
+		var p: Vector2 = pts[i]
+		var jx := (hash01(seed + i * 19) - 0.5) * 2.0 * amount
+		var jy := (hash01(seed + i * 47) - 0.5) * 2.0 * amount
+		out.append(p + Vector2(jx, jy))
+	return out
+
+
+## Soft uneven watercolor spots. Alpha should already be low on `color`.
+static func wash(ci: CanvasItem, r: Rect2, color: Color, seed: int = 1, blobs: int = 5) -> void:
+	for i in blobs:
+		var c := r.position + Vector2(hash01(seed + i * 3) * r.size.x, hash01(seed + i * 11) * r.size.y)
+		var rad := minf(r.size.x, r.size.y) * (0.18 + 0.22 * hash01(seed + i * 5))
+		var col := color
+		col.a *= 0.55 + 0.45 * hash01(seed + i * 9)
+		ci.draw_circle(c, rad, col)
+
+
+## Sparse paper specks. Cheap enough to draw every frame.
+static func paper_grain(ci: CanvasItem, r: Rect2, seed: int = 2, count: int = 40) -> void:
+	for i in count:
+		var p := r.position + Vector2(hash01(seed + i * 3) * r.size.x, hash01(seed + i * 5) * r.size.y)
+		var a := 0.035 + hash01(seed + i * 7) * 0.05
+		ci.draw_circle(p, 0.7 + hash01(seed + i) * 1.3, Color(0.22, 0.14, 0.08, a))
+
+
+## Darkens the corners, like a wash drying toward the edge of the page.
+static func vignette(ci: CanvasItem, r: Rect2, strength: float = 0.4) -> void:
+	var clear := Color(0.12, 0.07, 0.04, 0.0)
+	var dark := Color(0.1, 0.06, 0.03, strength)
+	var edge := 120.0
+	var top := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.position.y + edge), Vector2(r.position.x, r.position.y + edge)])
+	ci.draw_polygon(top, PackedColorArray([dark, dark, clear, clear]))
+	var bot_y := r.end.y - edge
+	var bottom := PackedVector2Array([Vector2(r.position.x, bot_y), Vector2(r.end.x, bot_y), r.end, Vector2(r.position.x, r.end.y)])
+	ci.draw_polygon(bottom, PackedColorArray([clear, clear, dark, dark]))
+	var left := PackedVector2Array([r.position, Vector2(r.position.x + edge, r.position.y), Vector2(r.position.x + edge, r.end.y), Vector2(r.position.x, r.end.y)])
+	ci.draw_polygon(left, PackedColorArray([dark, clear, clear, dark]))
+	var right := PackedVector2Array([Vector2(r.end.x - edge, r.position.y), Vector2(r.end.x, r.position.y), r.end, Vector2(r.end.x - edge, r.end.y)])
+	ci.draw_polygon(right, PackedColorArray([clear, dark, dark, clear]))
 
 
 ## A soft blurred shadow made of stacked translucent shapes.

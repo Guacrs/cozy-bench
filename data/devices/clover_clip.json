@@ -22,45 +22,31 @@
   ],
   "clean_parts": [
     {
-      "id": "case",
-      "name": "Case",
-      "tool": "sponge",
-      "shape": "shell",
-      "clean": "6e8b74"
-    },
-    {
-      "id": "plate",
-      "name": "Back Plate",
-      "tool": "sponge",
-      "shape": "panel",
-      "clean": "f8d77c"
-    },
-    {
-      "id": "window",
-      "name": "Window",
+      "id": "clip_glass",
+      "name": "Screen Glass",
       "tool": "spray",
       "shape": "glass",
       "clean": "d7e8f5"
     },
     {
-      "id": "bezel",
-      "name": "Bezel",
+      "id": "shell",
+      "name": "Clip Shell",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f8d77c"
+      "shape": "shell",
+      "clean": "6e8b74"
     },
     {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
+      "id": "clip_cell",
+      "name": "Clip Battery",
+      "tool": "sponge",
+      "shape": "battery",
+      "clean": "7fb0c9"
     },
     {
-      "id": "chin",
-      "name": "Chin",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "f8d77c"
     }
   ],
@@ -167,5 +153,111 @@
       "time": "day",
       "fx": "sparkles"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s4",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s6",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s7",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "clip_glass",
+      "name": "Screen Glass",
+      "shape": "glass",
+      "role": "face",
+      "color": "d7e8f5",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "shell",
+      "name": "Clip Shell",
+      "shape": "shell",
+      "role": "panel",
+      "color": "6e8b74",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "f8d77c",
+      "slot": {
+        "x": 400,
+        "y": 468,
+        "w": 180,
+        "h": 160
+      }
+    },
+    {
+      "id": "clip_cell",
+      "name": "Clip Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 18,
+        "y": 448,
+        "w": 360,
+        "h": 190
+      }
+    }
+  ]
 }

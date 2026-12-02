@@ -27,45 +27,45 @@
   ],
   "clean_parts": [
     {
-      "id": "shell",
-      "name": "Shell",
+      "id": "shell_l",
+      "name": "Left Grip",
       "tool": "sponge",
       "shape": "shell",
       "clean": "c9869a"
     },
     {
-      "id": "plate",
-      "name": "Back Plate",
+      "id": "shell_r",
+      "name": "Right Grip",
       "tool": "sponge",
-      "shape": "panel",
+      "shape": "shell",
+      "clean": "c9869a"
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "tool": "sponge",
+      "shape": "board",
+      "clean": "2f5d50"
+    },
+    {
+      "id": "pad_cell",
+      "name": "Pad Battery",
+      "tool": "sponge",
+      "shape": "battery",
+      "clean": "7fb0c9"
+    },
+    {
+      "id": "button_plate",
+      "name": "Button Plate",
+      "tool": "sponge",
+      "shape": "button",
       "clean": "f3e1c7"
     },
     {
-      "id": "window",
-      "name": "Window",
-      "tool": "spray",
-      "shape": "glass",
-      "clean": "d7e8f5"
-    },
-    {
-      "id": "bezel",
-      "name": "Bezel",
+      "id": "button",
+      "name": "Button",
       "tool": "sponge",
-      "shape": "panel",
-      "clean": "f3e1c7"
-    },
-    {
-      "id": "lens",
-      "name": "Lens",
-      "tool": "spray",
-      "shape": "lens",
-      "clean": "c9d6ee"
-    },
-    {
-      "id": "grip",
-      "name": "Grip",
-      "tool": "sponge",
-      "shape": "panel",
+      "shape": "button",
       "clean": "f3e1c7"
     }
   ],
@@ -114,5 +114,189 @@
       "time": "day",
       "fx": "leaves"
     }
-  }
+  },
+  "mat_parts": [
+    {
+      "id": "s0",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s1",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 248,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s3",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 328,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s4",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s5",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 678,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s6",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 408,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "s7",
+      "name": "Screw",
+      "shape": "screw",
+      "role": "screw",
+      "color": "c9a25b",
+      "slot": {
+        "x": 488,
+        "y": 758,
+        "w": 76,
+        "h": 76
+      }
+    },
+    {
+      "id": "button_plate",
+      "name": "Button Plate",
+      "shape": "button",
+      "role": "face",
+      "color": "f3e1c7",
+      "slot": {
+        "x": 18,
+        "y": 548,
+        "w": 330,
+        "h": 96
+      }
+    },
+    {
+      "id": "shell_l",
+      "name": "Left Grip",
+      "shape": "shell",
+      "role": "panel",
+      "color": "c9869a",
+      "slot": {
+        "x": 18,
+        "y": 150,
+        "w": 140,
+        "h": 270
+      }
+    },
+    {
+      "id": "shell_r",
+      "name": "Right Grip",
+      "shape": "shell",
+      "role": "panel",
+      "color": "c9869a",
+      "slot": {
+        "x": 564,
+        "y": 150,
+        "w": 136,
+        "h": 270
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "shape": "button",
+      "role": "panel",
+      "color": "f3e1c7",
+      "slot": {
+        "x": 368,
+        "y": 548,
+        "w": 332,
+        "h": 96
+      }
+    },
+    {
+      "id": "pad_cell",
+      "name": "Pad Battery",
+      "shape": "battery",
+      "role": "battery",
+      "color": "7fb0c9",
+      "slot": {
+        "x": 368,
+        "y": 440,
+        "w": 332,
+        "h": 96
+      }
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "shape": "board",
+      "role": "shield",
+      "color": "2f5d50",
+      "slot": {
+        "x": 18,
+        "y": 440,
+        "w": 330,
+        "h": 96
+      }
+    }
+  ]
 }

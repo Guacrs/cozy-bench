@@ -11,6 +11,8 @@ const Bench3D = preload("res://scripts/bench3d.gd")
 const View3D = preload("res://scripts/repair_view_3d.gd")
 const CleanStage = preload("res://scripts/clean_stage.gd")
 const TraceStage = preload("res://scripts/trace_stage.gd")
+const BarleyArt = preload("res://scripts/barley_art.gd")
+const MatParts = preload("res://scripts/mat_parts.gd")
 
 const EXPECTED_STEPS := [
 	"unscrew", "face_off", "open_shell", "battery_out", "unclip_ribbons", "lift_shield",
@@ -63,6 +65,7 @@ func run() -> int:
 	_days_and_shop(devices)
 	_bench3d(devices, steps)
 	_clean_and_trace(devices, steps)
+	_barley_scatter(devices)
 	if failures == 0:
 		print("REPAIR CHECKS PASSED")
 	else:
@@ -460,7 +463,7 @@ func _days_and_shop(devices: Array) -> void:
 	for day in days:
 		var n := Workshop.devices_on(devices, day).size()
 		_expect(n >= 2 and n <= 3, "day %d brings 2 or 3 gadgets (found %d)" % [day, n])
-	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "lumen_pocket", "the tutorial gadget comes first on day 1")
+	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "barley_brick", "the tutorial gadget comes first on day 1")
 	for device in Workshop.devices_on(devices, 1):
 		_expect(Workshop.missing_tools(device, {}).is_empty(), "%s on day 1 needs no shop tools" % device["id"])
 	_expect(Workshop.open_days(devices, {}) == [1], "only day 1 is open on a fresh save")
@@ -539,7 +542,7 @@ func _days_and_shop(devices: Array) -> void:
 func _bench3d(devices: Array, steps: Array) -> void:
 	_expect(_compiles("res://scripts/repair_view_3d.gd"), "3D repair view compiles")
 	_expect(_compiles("res://scripts/gadget_model.gd"), "3D gadget model compiles")
-	_expect(Bench3D.has_model(devices[0]), "the tutorial gadget is a 3D model")
+	_expect(str(devices[0].get("id", "")) == "barley_brick" and not Bench3D.has_model(devices[0]), "the tutorial gadget is the painted Barley Brick")
 	var view = load("res://scripts/repair_view.gd")
 	_expect(view.twist_gain("unscrew", -0.5) > 0.0 and view.twist_gain("unscrew", 0.5) < 0.0, "screws loosen counterclockwise (lefty-loosey)")
 	_expect(view.twist_gain("rescrew", 0.5) > 0.0 and view.twist_gain("rescrew", -0.5) < 0.0, "screws tighten clockwise (righty-tighty)")
@@ -582,10 +585,20 @@ func _bench3d(devices: Array, steps: Array) -> void:
 		var seen := Bench3D.targets(device, opened, back, {})
 		_expect(not seen.is_empty() and seen.all(func(t): return t["visible"]), "%s dust shows from the back once the cover is off" % label)
 		_expect(Bench3D.hit(seen, seen[0]["center"]).get("id", "") == seen[0]["id"], "%s dust can be touched where it is drawn" % label)
-	_expect(modeled >= 1, "at least one gadget has a 3D model")
+	_expect(modeled == 0, "the shipped gadgets are flat; the 3D bench is checked with a fixture")
+	var fixture = DataBank.read_json("res://tests/fixture_model.json")
+	_expect(fixture is Dictionary and Bench3D.has_model(fixture), "a modeled fixture still exercises the 3D bench")
+	if fixture is Dictionary:
+		var ferr := Bench3D.validate(fixture, steps)
+		for err in ferr:
+			_expect(false, "fixture 3D model: %s" % err)
+		_expect(ferr.is_empty(), "the 3D validator still accepts a sound model")
+		devices = devices.duplicate()
+		devices.append(fixture)
 
-	# The validator catches broken models.
-	var base: Dictionary = devices[0].duplicate(true)
+	# The validator catches broken models. The painted tutorial has no mesh,
+	# so these cases use the fixture.
+	var base: Dictionary = fixture if fixture is Dictionary else {}
 	var bad := base.duplicate(true)
 	bad["model"]["screws"]["s0"]["at"] = [3.0, 0.0]
 	_expect(not Bench3D.validate(bad, steps).is_empty(), "the validator rejects a screw off the edge")
@@ -618,6 +631,7 @@ func _sample_traces() -> Dictionary:
 
 
 func _clean_and_trace(devices: Array, steps: Array) -> void:
+	_made_up_pieces(devices)
 	var session = RepairSession.new(devices[0], steps)
 	while session.current_step() != "clean" and not session.is_complete():
 		RepairBoard.apply_hint(session)
@@ -630,7 +644,7 @@ func _clean_and_trace(devices: Array, steps: Array) -> void:
 	_expect(note != "" and not session.grime_done[piece_id], "the wrong cleaner does not wipe the piece")
 	session.pick_tool(session.clean_tool(piece_id))
 	_scrub_mask(stage, session)
-	_expect(bool(session.grime_done[piece_id]), "scrubbing past 95 percent finishes the piece")
+	_expect(bool(session.grime_done[piece_id]), "scrubbing it clean finishes the piece")
 
 	var soldered: Dictionary = {}
 	for item in devices:
@@ -715,3 +729,140 @@ func _expect(ok: bool, message: String) -> bool:
 	print("FAIL %s" % message)
 	push_error(message)
 	return false
+
+
+## A 3D gadget only lays out pieces its model really loses. A made-up piece on
+## the mat, or one placed under the 3D gadget, is caught by the validator.
+func _made_up_pieces(devices: Array) -> void:
+	var layout := DataBank.load_layout()
+	var fixture = DataBank.read_json("res://tests/fixture_model.json")
+	if fixture is Dictionary:
+		devices = devices.duplicate()
+		devices.append(fixture)
+	for device in devices:
+		if not (device.get("model", null) is Dictionary):
+			continue
+		_expect(RepairBoard.validate(device, layout).is_empty(), "%s lays out only its model's own pieces" % device["id"])
+		var invented: Dictionary = device.duplicate(true)
+		invented["mat_parts"].append({"id": "lens", "name": "Lens", "shape": "lens", "role": "panel", "color": "c9d6ee", "slot": {"x": 40, "y": 880, "w": 120, "h": 120}})
+		_expect(not RepairBoard.validate(invented, layout).is_empty(), "the validator rejects a mat piece the 3D model can't take off")
+		var hidden: Dictionary = device.duplicate(true)
+		for part in hidden["mat_parts"]:
+			if str(part.get("role", "")) == "panel":
+				part["slot"]["y"] = 300
+		_expect(not RepairBoard.validate(hidden, layout).is_empty(), "the validator rejects a mat spot under the 3D gadget")
+		var ghost: Dictionary = device.duplicate(true)
+		ghost["clean_parts"].append({"id": "shell_l", "name": "Left Shell", "tool": "sponge", "shape": "shell", "clean": "e07a5f"})
+		_expect(not RepairBoard.validate(ghost, layout).is_empty(), "the validator rejects cleaning a piece that never comes off")
+
+
+## The Barley Brick's parts land in one seeded ring: on the painted mat, clear of
+## the console and of each other, with the screws in the bottom-right dish.
+## The open shell is empty, so a removed part is only visible on the mat.
+func _barley_scatter(devices: Array) -> void:
+	var device: Dictionary = {}
+	for entry in devices:
+		if str(entry.get("id", "")) == "barley_brick":
+			device = entry
+	_expect(not device.is_empty(), "the barley brick is in the catalog")
+	if device.is_empty():
+		return
+	var bench := Image.new()
+	_expect(bench.load("res://art/barley/bench_bg.png") == OK, "the painted bench loads for the mat check")
+	var shell := Image.new()
+	_expect(shell.load("res://art/barley/part_open_body.png") == OK, "the open shell painting loads")
+	_expect(_mostly_mat(bench, BarleyArt.CONSOLE.grow(12)), "the console sits fully on the mat with margin around it")
+	var spots: Array = []
+	var dish := Rect2()
+	for part in device.get("mat_parts", []):
+		var pid := str(part.get("id", ""))
+		var spot := MatParts.rect_of(part)
+		_expect(MatParts.MAT.encloses(spot), "barley %s stays inside the mat" % pid)
+		_expect(Reach.big_enough(spot, 72), "barley %s stays at least 72 px" % pid)
+		_expect(_mostly_mat(bench, spot), "barley %s lands on the painted mat" % pid)
+		_expect(Reach.overlap_area(spot, BarleyArt.CONSOLE) <= 1.0, "barley %s does not touch the console" % pid)
+		for screw_id in device.get("screws", []):
+			_expect(Reach.overlap_area(spot, BarleyArt.screw_rect(str(screw_id))) <= 1.0, "barley %s clears the screw still on the shell" % pid)
+		if str(part.get("role", "")) != "screw":
+			var ang := float(BarleyArt.ANGLES.get(pid, 99.0))
+			_expect(absf(ang) <= deg_to_rad(15.5), "barley %s is tilted within 15 degrees" % pid)
+		else:
+			_expect(spot.position.x >= 460.0 and spot.position.y >= 660.0, "barley screw %s sits in the bottom-right dish" % pid)
+			dish = spot if dish.size == Vector2.ZERO else dish.merge(spot)
+		for other in spots:
+			_expect(Reach.overlap_area(spot, other) <= 1.0, "barley %s does not overlap another part" % pid)
+		spots.append(spot)
+	_expect(dish.size.x < 200.0 and dish.size.y < 200.0 and dish.get_center().x > 500.0, "the four screws share one small dish at the bottom right")
+	for id in ["button_coral", "button_mustard"]:
+		var size := BarleyArt.mat_sprite_size(id)
+		_expect(minf(size.x, size.y) >= 56.0, "barley %s draws at least 56 px on the mat" % id)
+	_expect(not BarleyArt.shows_part_on_shell(false, false, false), "the closed console does not also draw the loose face parts")
+	_expect(BarleyArt.shows_part_on_shell(true, false, false), "a part still fitted is drawn in the open shell")
+	_expect(not BarleyArt.shows_part_on_shell(true, true, false), "a part on the mat is not also drawn in the shell")
+	_expect(BarleyArt.shows_part_on_shell(true, true, true), "a part put back shows in the shell again")
+	_expect(_seat_is_empty(shell, Vector2(229, 131)), "the open shell has no screen painted in")
+	_expect(_seat_is_empty(shell, Vector2(110, 310)), "the open shell has no cross pad painted in")
+	_expect(_seat_is_empty(shell, Vector2(350, 300)), "the open shell has no coral button painted in")
+	_expect(_seat_is_empty(shell, Vector2(420, 260)), "the open shell has no mustard button painted in")
+	_expect(_seat_is_empty(shell, Vector2(248, 307)), "the open shell has no board painted in")
+	var painted := BarleyArt.texture("bench_bg.png")
+	_expect(painted != null and painted.get_width() == 720 and painted.get_height() == 1280, "the bench painting decodes from PNG bytes")
+	var raw := FileAccess.get_file_as_bytes("res://art/barley/bench_bg.png.bin")
+	var decoded := Image.new()
+	_expect(raw.size() > 8 and decoded.load_png_from_buffer(raw) == OK, "the export sidecar is the original PNG, not a ctex")
+	var grimy := BarleyArt.texture("part_back_shell_grimy.png")
+	_expect(grimy != null and grimy.get_width() > 8, "a grimy part decodes for the wipe")
+	var mask := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	mask.fill(Color(1, 1, 1, 1))
+	BarleyArt.prepare_wipe("back_cover", mask)
+	var preset := FileAccess.get_file_as_string("res://export_presets.cfg")
+	_expect(preset.find("art/barley/*.png.bin") >= 0, "the Android export packs the painted PNG sidecars")
+	var menu := FileAccess.get_file_as_string("res://scripts/shell.gd")
+	_expect(menu.find("paper_style") >= 0, "the front screens use the painted paper cards")
+
+
+func _mostly_mat(bench: Image, spot: Rect2) -> bool:
+	var hit := 0
+	var tot := 0
+	var y := int(spot.position.y)
+	while y < int(spot.end.y):
+		var x := int(spot.position.x)
+		while x < int(spot.end.x):
+			tot += 1
+			if _pixel_is_mat(bench.get_pixel(clampi(x, 0, bench.get_width() - 1), clampi(y, 0, bench.get_height() - 1))):
+				hit += 1
+			x += 8
+		y += 8
+	return tot > 0 and float(hit) / float(tot) >= 0.9
+
+
+func _pixel_is_mat(c: Color) -> bool:
+	var r := float(c.r8)
+	var g := float(c.g8)
+	var b := float(c.b8)
+	if r > g + 18.0 and r > 90.0:
+		return false
+	if g < 48.0 or r > 165.0:
+		return false
+	if g + 10.0 < r:
+		return false
+	if b > g + 18.0:
+		return false
+	return true
+
+
+## A seat filled with case plastic, not a part: cream, and not a button colour.
+func _seat_is_empty(shell: Image, at: Vector2) -> bool:
+	var c := shell.get_pixel(int(at.x), int(at.y))
+	if c.a8 < 200:
+		return false
+	var r := float(c.r8)
+	var g := float(c.g8)
+	var b := float(c.b8)
+	if r < 150.0 or g < 120.0 or b < 80.0:
+		return false
+	if r > g + 40.0 and b < 110.0:
+		return false
+	if g > r + 15.0:
+		return false
+	return true
