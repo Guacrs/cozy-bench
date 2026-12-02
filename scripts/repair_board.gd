@@ -17,6 +17,8 @@ const FACE_STYLES := ["screen", "buttons"]
 
 
 static func targets_for(device: Dictionary, layout: Dictionary, session) -> Array:
+	if BarleyArt.is_barley(device):
+		layout = BarleyArt.adjust_layout(layout, device)
 	var step := str(session.current_step())
 	var out: Array = []
 	match step:
@@ -32,7 +34,10 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 			out.append(_target("face", layout["face"]))
 		"open_shell":
 			if BarleyArt.is_barley(device):
-				out.append({"id": "shell", "rect": BarleyArt.pry_rect()})
+				# Touch the piece that comes off next, where it sits in the gadget.
+				var nxt: Dictionary = MatParts.next_panel(session)
+				var rect := BarleyArt.piece_rect(str(nxt.get("id", ""))) if not nxt.is_empty() else BarleyArt.pry_rect()
+				out.append({"id": "shell", "rect": rect})
 			else:
 				out.append(_target("shell", layout["shell"]))
 		"close_shell":
@@ -138,6 +143,8 @@ static func tray_key(index: int) -> String:
 ## The repair screen uses this to give a gentle note when the player reaches
 ## for something that comes later (or earlier) in the order.
 static func rects_for_step(device: Dictionary, layout: Dictionary, step: String) -> Array:
+	if BarleyArt.is_barley(device):
+		layout = BarleyArt.adjust_layout(layout, device)
 	var out: Array = []
 	match step:
 		"unscrew", "rescrew":
@@ -520,9 +527,13 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 		if not ribbons_seen.has(str(ribbon)):
 			errors.append("%s ribbon %s has no mat spot" % [id, ribbon])
 	# Spares, the old-parts dish and Power stay tappable while the mat is full.
-	var reserved: Array = [Reach.rect(layout["power"])]
-	for key in ["part0", "part1", "discard", "sticker"]:
-		reserved.append(Reach.rect(layout["tray"][key]))
+	# Only the spots this gadget uses are kept clear.
+	var used_layout := BarleyArt.adjust_layout(layout, device) if BarleyArt.is_barley(device) else layout
+	var reserved: Array = [Reach.rect(used_layout["power"]), Reach.rect(used_layout["tray"]["discard"])]
+	for index in device.get("parts", []).size():
+		reserved.append(Reach.rect(used_layout["tray"][tray_key(index)]))
+	if device.get("sticker", null) is Dictionary:
+		reserved.append(Reach.rect(used_layout["tray"]["sticker"]))
 	for spot in rects:
 		for other in reserved:
 			if Reach.overlap_area(spot, other) > 1.0:
