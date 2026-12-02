@@ -158,6 +158,9 @@ func _fuzz(device: Dictionary, layout: Dictionary, steps: Array) -> void:
 		ids.append("ribbon_%s" % id)
 	for id in ["j0", "j1"]:
 		ids.append("joint_%s" % id)
+	for id in MatParts.panel_ids(device):
+		ids.append("lift_%s" % id)
+		ids.append("panel_%s" % id)
 	var worst := 0
 	for round_index in 30:
 		var session = RepairSession.new(device, steps)
@@ -954,6 +957,7 @@ func _barley_in_place(devices: Array, steps: Array) -> void:
 		var plain_at := Vector2(258, 300) * sc
 		_expect(inside.get_pixelv(Vector2i(plain_at)).get_luminance() > 0.55, "the battery bay of the shell painting is filled in, so the inside is plain plastic")
 	_barley_cleaning(device, steps)
+	_barley_free_order(device, steps)
 	# Cleaning one piece and then another, of a different size, keeps the painted grime.
 	var mask := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	mask.fill(Color(1, 1, 1, 1))
@@ -1025,3 +1029,56 @@ func _barley_cleaning(device: Dictionary, steps: Array) -> void:
 					stage.pointer_move(s, point)
 		_expect(bool(s.grime_done.get(id, false)), "barley %s comes clean from strokes on the piece alone (%d%%)" % [id, int(stage.coverage * 100.0)])
 		stage.phase = "idle"
+
+
+## Pieces come off in any order that makes sense, and go back the same way:
+## only what sits on top of a piece has to be off (or back) first.
+func _barley_free_order(device: Dictionary, steps: Array) -> void:
+	var s = RepairSession.new(device, steps)
+	var layout := DataBank.load_layout()
+	_expect(MatParts.free_order(device), "the barley brick's pieces say what sits on them")
+	var guard := 0
+	while str(s.current_step()) != "open_shell" and guard < 40:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	s.pick_tool("pry")
+	_expect(not s.lift_panel("batteries"), "the cells stay in until the battery door is off")
+	_expect(not s.lift_panel("back_cover"), "the back shell stays on while the card and cells are in it")
+	_expect(s.lift_panel("battery_door"), "the battery door can come off before the story card")
+	_expect(s.lift_panel("batteries"), "then the cells")
+	_expect(not s.lift_panel("back_cover"), "the back shell still waits for the story card")
+	_expect(s.lift_panel("cartridge") and s.lift_panel("back_cover"), "card, then back shell")
+	_expect(not s.lift_panel("screen") and not s.lift_panel("button_coral"), "the face parts wait under the board")
+	_expect(s.lift_panel("board"), "the board comes out once the back shell is off")
+	var targets: Array = RepairBoard.targets_for(device, layout, s)
+	_expect(targets.size() == 4, "with the board out, all four face parts can be touched (%d)" % targets.size())
+	for i in targets.size():
+		var t: Dictionary = targets[i]
+		var pid := str(t["id"]).trim_prefix("lift_")
+		_expect(Rect2(t["rect"]).has_point(BarleyArt.piece_home(pid)), "barley %s is touched on itself" % pid)
+		_expect(Reach.hit_id(BarleyArt.piece_home(pid), targets) == str(t["id"]), "touching barley %s picks that piece, not its neighbour" % pid)
+		for j in range(i + 1, targets.size()):
+			_expect(Reach.overlap_area(t["rect"], targets[j]["rect"]) <= 1.0, "barley %s and %s touch areas don't overlap" % [pid, targets[j]["id"]])
+	_expect(s.lift_panel("button_mustard") and s.lift_panel("dpad") and s.lift_panel("button_coral") and s.lift_panel("screen"), "the face parts come off in any order")
+	_expect(s.shell_open, "with every piece off, the console is open")
+	while str(s.current_step()) != "close_shell" and not s.is_complete() and guard < 120:
+		guard += 1
+		RepairBoard.apply_hint(s)
+	_expect(not s.return_panel("board"), "the board waits for the face parts to be back")
+	_expect(not s.return_panel("cartridge"), "the story card waits for the back shell")
+	_expect(s.return_panel("dpad") and s.return_panel("screen"), "face parts go back in any order")
+	_expect(not s.return_panel("board"), "the board still waits for both buttons")
+	_expect(s.return_panel("button_coral") and s.return_panel("button_mustard") and s.return_panel("board"), "then the board")
+	_expect(s.return_panel("back_cover"), "then the back shell")
+	_expect(not s.return_panel("battery_door"), "the battery door waits for the cells")
+	_expect(s.return_panel("cartridge") and s.return_panel("batteries") and s.return_panel("battery_door"), "card, cells and door go back in any order that fits")
+	_expect(s.shell_closed, "with every piece back, the console is closed")
+	# The validator catches pieces that wait on each other or on a piece that isn't there.
+	var looped: Dictionary = device.duplicate(true)
+	for part in looped["mat_parts"]:
+		if str(part.get("id", "")) == "board":
+			part["after"] = ["screen"]
+	_expect(not RepairBoard.validate(looped, layout).is_empty(), "the validator rejects pieces that wait on each other")
+	var ghost: Dictionary = device.duplicate(true)
+	ghost["mat_parts"][0]["after"] = ["lid"]
+	_expect(not RepairBoard.validate(ghost, layout).is_empty(), "the validator rejects waiting on a piece that isn't there")
