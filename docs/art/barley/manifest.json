@@ -1,0 +1,257 @@
+{
+ "note": "Parts are all exported at ONE shared pixel scale: draw every part sprite at the same factor as barley_whole (scale 1.0 = native) so sizes stay in proportion. Exceptions: part_screw_a/b/c are drawn ~3x larger than their true size - display at ~0.33. part_pcb_* and part_cells_* are already exported at their true relative size. Transparent PNGs except bench_bg.png (opaque 720x1280). All art original; no logos/text.",
+ "assets": [
+  {
+   "file": "bench_bg.png",
+   "description": "Empty bench: wood + teal grid mat, lamp glow top-left, vignette. No parts/text/UI. Mat approx x 8-700, y 245-1075.",
+   "size": [
+    720,
+    1280
+   ],
+   "bytes": 669982,
+   "scale_rel_to_whole": null
+  },
+  {
+   "file": "barley_whole.png",
+   "size": [
+    515,
+    403
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Barley Brick complete, front, top-down, landscape pebble body",
+   "bytes": 122685
+  },
+  {
+   "file": "part_open_body.png",
+   "size": [
+    517,
+    409
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Console body with back removed: open cavity showing board + speaker",
+   "bytes": 120701
+  },
+  {
+   "file": "part_back_shell.png",
+   "size": [
+    513,
+    402
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Clean back shell (inside view), battery bay, screw posts, cartridge slot",
+   "bytes": 140016
+  },
+  {
+   "file": "part_back_shell_grimy.png",
+   "size": [
+    513,
+    402
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Grimy back shell, same size/shape as clean",
+   "bytes": 169202
+  },
+  {
+   "file": "part_cartridge.png",
+   "size": [
+    172,
+    184
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Game cartridge, clean",
+   "bytes": 49088
+  },
+  {
+   "file": "part_cartridge_grimy.png",
+   "size": [
+    172,
+    184
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Game cartridge, grimy, same size/shape as clean",
+   "bytes": 73493
+  },
+  {
+   "file": "part_battery_door.png",
+   "size": [
+    97,
+    167
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Battery door cover, clean",
+   "bytes": 30711
+  },
+  {
+   "file": "part_battery_door_grimy.png",
+   "size": [
+    97,
+    167
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Battery door cover, grimy, same size/shape as clean",
+   "bytes": 39164
+  },
+  {
+   "file": "part_cells_clean.png",
+   "size": [
+    140,
+    199
+   ],
+   "scale_rel_to_whole": 0.8,
+   "description": "Two AA-style cells, clean (vertical; rotate in game)",
+   "bytes": 43086
+  },
+  {
+   "file": "part_cells_dirty.png",
+   "size": [
+    140,
+    199
+   ],
+   "scale_rel_to_whole": 0.8,
+   "description": "Two AA-style cells with green corrosion crust (vertical)",
+   "bytes": 62155
+  },
+  {
+   "file": "part_pcb_broken.png",
+   "size": [
+    254,
+    202
+   ],
+   "scale_rel_to_whole": 0.5,
+   "description": "Main circuit board, copper trace along bottom edge visibly broken (gap in middle)",
+   "bytes": 42134
+  },
+  {
+   "file": "part_pcb_fixed.png",
+   "size": [
+    255,
+    202
+   ],
+   "scale_rel_to_whole": 0.5,
+   "description": "Same board repaired: trace bridged with silver solder blob",
+   "bytes": 41448
+  },
+  {
+   "file": "part_screen.png",
+   "size": [
+    261,
+    188
+   ],
+   "scale_rel_to_whole": 1.0,
+   "description": "Screen unit: green LCD in dark grey bezel",
+   "bytes": 64330
+  },
+  {
+   "file": "part_dpad.png",
+   "size": [
+    104,
+    105
+   ],
+   "scale_rel_to_whole": 0.77,
+   "description": "Black cross pad",
+   "bytes": 14156
+  },
+  {
+   "file": "part_button_coral.png",
+   "size": [
+    60,
+    61
+   ],
+   "scale_rel_to_whole": 0.64,
+   "description": "Coral round button",
+   "bytes": 6816
+  },
+  {
+   "file": "part_button_mustard.png",
+   "size": [
+    60,
+    62
+   ],
+   "scale_rel_to_whole": 0.64,
+   "description": "Mustard round button",
+   "bytes": 7253
+  },
+  {
+   "file": "part_screw_a.png",
+   "size": [
+    102,
+    112
+   ],
+   "scale_rel_to_whole": 0,
+   "description": "Small silver Phillips screw A (drawn large; display at ~0.33x to match console scale)",
+   "bytes": 20128
+  },
+  {
+   "file": "part_screw_b.png",
+   "size": [
+    112,
+    71
+   ],
+   "scale_rel_to_whole": 0,
+   "description": "Small silver Phillips screw B (display ~0.33x)",
+   "bytes": 16231
+  },
+  {
+   "file": "part_screw_c.png",
+   "size": [
+    104,
+    112
+   ],
+   "scale_rel_to_whole": 0,
+   "description": "Small silver Phillips screw C (display ~0.33x)",
+   "bytes": 20622
+  },
+  {
+   "file": "screw_dish.png",
+   "size": [
+    141,
+    141
+   ],
+   "scale_rel_to_whole": 0.8,
+   "description": "Empty worn metal screw dish, top-down",
+   "bytes": 36547
+  },
+  {
+   "file": "walter_neutral.png",
+   "size": [
+    395,
+    512
+   ],
+   "scale_rel_to_whole": null,
+   "description": "Walter bust portrait, warm closed-mouth smile",
+   "bytes": 111791
+  },
+  {
+   "file": "walter_happy.png",
+   "size": [
+    395,
+    512
+   ],
+   "scale_rel_to_whole": null,
+   "description": "Walter bust portrait, big happy pickup smile",
+   "bytes": 111108
+  },
+  {
+   "file": "ui_dialogue_card.png",
+   "size": [
+    640,
+    428
+   ],
+   "scale_rel_to_whole": null,
+   "description": "Blank cream paper dialogue card with leaf and heart doodles (no text)",
+   "bytes": 202417
+  },
+  {
+   "file": "ui_sticky_note.png",
+   "size": [
+    256,
+    223
+   ],
+   "scale_rel_to_whole": null,
+   "description": "Blank yellow sticky note (no text)",
+   "bytes": 71219
+  }
+ ],
+ "mock": "mock-bench.png",
+ "preview": "preview.png"
+}
