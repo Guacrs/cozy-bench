@@ -10,7 +10,7 @@ const TraceStage = preload("res://scripts/trace_stage.gd")
 const MatParts = preload("res://scripts/mat_parts.gd")
 const PART_SLOTS := ["slot_a", "slot_b"]
 const STICKER_SLOT := "slot_sticker"
-const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker"]
+const KINDS := ["handheld", "headset", "capture", "mic", "stick", "gamepad", "keypad", "speaker", "toaster"]
 const HEADS := ["phillips", "torx"]
 const RACK := ["phillips", "torx", "pry", "probe", "iron", "suction"]
 const FACE_STYLES := ["screen", "buttons"]
@@ -40,6 +40,12 @@ static func targets_for(device: Dictionary, layout: Dictionary, session) -> Arra
 					out.append({"id": "lift_%s" % pid, "rect": BarleyArt.piece_rect(pid)})
 				if out.is_empty():
 					out.append({"id": "shell", "rect": BarleyArt.pry_rect()})
+			elif MatParts.free_order(device):
+				for part in MatParts.liftable(session):
+					var pid := str(part.get("id", ""))
+					out.append({"id": "lift_%s" % pid, "rect": MatParts.rect_of(part)})
+				if out.is_empty():
+					out.append(_target("shell", layout["shell"]))
 			else:
 				out.append(_target("shell", layout["shell"]))
 		"close_shell":
@@ -449,9 +455,18 @@ static func _check_mat_parts(errors: PackedStringArray, device: Dictionary, layo
 	# A 3D gadget only lays out pieces its model really loses: its screws and
 	# the covers the model can take off. Nothing on the mat is made up.
 	var modeled: bool = device.get("model", null) is Dictionary
+	var glb_pieces: Dictionary = {}
+	if modeled:
+		var named = device.get("model", {}).get("pieces", {})
+		if named is Dictionary and str(device.get("model", {}).get("glb", "")) != "":
+			glb_pieces = named
 	if modeled:
 		for part in pieces:
-			if part is Dictionary and str(part.get("role", "")) != "screw" and not MODEL_PIECES.has(str(part.get("model_piece", ""))):
+			if not (part is Dictionary) or str(part.get("role", "")) == "screw":
+				continue
+			var piece_name := str(part.get("model_piece", ""))
+			var known: bool = glb_pieces.has(piece_name) if not glb_pieces.is_empty() else MODEL_PIECES.has(piece_name)
+			if not known:
 				errors.append("%s mat part %s is not a piece its 3D model can take off" % [id, str(part.get("id", ""))])
 	else:
 		# A small gadget stays between 6 and 8 pieces. When its face is several

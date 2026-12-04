@@ -15,6 +15,9 @@ var camera: Camera3D
 var model: Node3D
 var orient := Basis.IDENTITY
 var spin_moved := 0.0
+var world_env: WorldEnvironment
+var key_light: DirectionalLight3D
+var fill_light: DirectionalLight3D
 
 
 func _ready() -> void:
@@ -37,20 +40,20 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(1.0, 0.9, 0.78)
 	env.ambient_light_energy = 0.55
-	var world_env := WorldEnvironment.new()
+	world_env = WorldEnvironment.new()
 	world_env.environment = env
 	sub.add_child(world_env)
 	# Warm desk lamp from the upper left, and a soft cool fill from the right.
-	var key := DirectionalLight3D.new()
-	key.light_color = Color(1.0, 0.86, 0.66)
-	key.light_energy = 1.15
-	key.rotation_degrees = Vector3(-38, -32, 0)
-	sub.add_child(key)
-	var fill := DirectionalLight3D.new()
-	fill.light_color = Color(0.85, 0.78, 0.62)
-	fill.light_energy = 0.22
-	fill.rotation_degrees = Vector3(-10, 140, 0)
-	sub.add_child(fill)
+	key_light = DirectionalLight3D.new()
+	key_light.light_color = Color(1.0, 0.86, 0.66)
+	key_light.light_energy = 1.15
+	key_light.rotation_degrees = Vector3(-38, -32, 0)
+	sub.add_child(key_light)
+	fill_light = DirectionalLight3D.new()
+	fill_light.light_color = Color(0.85, 0.78, 0.62)
+	fill_light.light_energy = 0.22
+	fill_light.rotation_degrees = Vector3(-10, 140, 0)
+	sub.add_child(fill_light)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.8, 0.5)
 	lamp.light_energy = 1.6
@@ -68,6 +71,20 @@ func start(p_device: Dictionary, p_layout: Dictionary, p_steps: Array) -> void:
 	orient = Bench3D.rest()
 	model.build(p_device)
 	model.basis = orient
+	# Chrome in the toaster atlas goes dark if the room is dim. Raise the
+	# ambient light instead of editing the painted textures.
+	var env := world_env.environment
+	if Bench3D.is_glb(p_device):
+		BarleyArt.warm_up()
+		env.ambient_light_color = Color(1.0, 0.96, 0.9)
+		env.ambient_light_energy = 1.15
+		key_light.light_energy = 0.72
+		fill_light.light_energy = 0.55
+	else:
+		env.ambient_light_color = Color(1.0, 0.9, 0.78)
+		env.ambient_light_energy = 0.55
+		key_light.light_energy = 1.15
+		fill_light.light_energy = 0.22
 	super.start(p_device, p_layout, p_steps)
 	sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
@@ -104,12 +121,14 @@ func _press(point: Vector2) -> void:
 			return
 	var step: String = session.current_step()
 
-	# A piece waiting on the mat, dragged back onto the gadget.
+	# Any piece that may go back now, not only the one the hint names, so a
+	# valid order never soft-locks.
 	if step == "close_shell":
-		var cover: Dictionary = MatParts.next_return(session)
-		if not cover.is_empty() and MatParts.rect_of(cover).has_point(point):
-			_begin_drag("panel_%s" % str(cover.get("id", "")), [{"id": "panel_%s" % str(cover.get("id", "")), "rect": MatParts.rect_of(cover)}], point)
-			return
+		for cover in MatParts.returnable(session):
+			if MatParts.rect_of(cover).has_point(point):
+				var pid := str(cover.get("id", ""))
+				_begin_drag("panel_%s" % pid, [{"id": "panel_%s" % pid, "rect": MatParts.rect_of(cover)}], point)
+				return
 	# Flat pieces off to the side: the screw dish, the parts tray and Power.
 	if step == "rescrew":
 		for raw in device.get("screws", []):
@@ -159,12 +178,12 @@ func _press(point: Vector2) -> void:
 	var id := str(t.get("id", ""))
 	if id.begins_with("screw_"):
 		_begin_twist(id.trim_prefix("screw_"))
-	elif id == "shell":
+	elif id == "shell" or id.begins_with("lift_"):
 		if step == "open_shell" and session.tool != "pry":
-			_slip("The back cover is clipped shut. Pick up the pry tool first.")
+			_slip("That piece is clipped on. Pick up the pry tool first.")
 			return
 		gesture = "pry" if step == "open_shell" else "close"
-		gesture_id = id
+		gesture_id = id.trim_prefix("lift_") if id.begins_with("lift_") else id
 	elif id.begins_with("probe_"):
 		_probe(id.trim_prefix("probe_"))
 	elif id.begins_with("broken_"):
@@ -342,9 +361,13 @@ func _instruction() -> Dictionary:
 func _draw() -> void:
 	if session == null or layout.is_empty():
 		return
-	_draw_room()
+	if BarleyArt.texture("bench_bg.png") != null:
+		BarleyArt.draw_bench(self)
+	else:
+		_draw_room()
 	draw_set_transform(shake_offset, 0.0, Vector2.ONE)
-	_draw_mat()
+	if BarleyArt.texture("bench_bg.png") == null:
+		_draw_mat()
 	Paint.soft_shadow(self, _model_screen_rect().grow(-34), 40, Vector2(14, 22), 22, 0.28)
 	if session.powered:
 		Paint.glow(self, VIEW.get_center(), 360, Color(1.0, 0.86, 0.5, 0.3 * minf(1.0, (_now() - power_time) * 2.0)))
@@ -514,7 +537,7 @@ func _draw_guide() -> void:
 ## A hand sweeping across the gadget in the direction that brings the hidden
 ## piece around to face the player.
 func _draw_turn_guide(t: Dictionary) -> void:
-	var dir := turn_direction(orient, t["normal"])
+	var dir := turn_direction(orient, t["normal"], t["local"])
 	var c := _model_screen_rect().get_center()
 	var col := Color(1.0, 0.85, 0.45, 0.9)
 	var a := c - dir * 110.0
@@ -526,8 +549,5 @@ func _draw_turn_guide(t: Dictionary) -> void:
 
 
 ## Which way to drag so a face with this normal turns toward the camera.
-static func turn_direction(o: Basis, normal: Vector3) -> Vector2:
-	var n := o * normal
-	if absf(n.x) >= absf(n.y) or (absf(n.x) < 0.2 and absf(n.y) < 0.2):
-		return Vector2(-1.0 if n.x > 0.0 else 1.0, 0.0)
-	return Vector2(0.0, 1.0 if n.y > 0.0 else -1.0)
+static func turn_direction(o: Basis, normal: Vector3, local: Vector3 = Vector3.INF) -> Vector2:
+	return Bench3D.turn_hint(o, normal, local)

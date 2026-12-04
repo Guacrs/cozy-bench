@@ -38,7 +38,7 @@ func run() -> int:
 	var layout: Dictionary = DataBank.load_layout()
 	var devices: Array = DataBank.load_devices()
 	_expect(steps == EXPECTED_STEPS, "shared action set runs unscrew through power-on with every layer in order")
-	_expect(devices.size() == 15, "catalog has 15 gadgets, found %d" % devices.size())
+	_expect(devices.size() == 16, "catalog has 16 gadgets, found %d" % devices.size())
 	var names := {}
 	var ids := {}
 	for device in devices:
@@ -64,6 +64,7 @@ func run() -> int:
 	_stories(devices)
 	_days_and_shop(devices)
 	_bench3d(devices, steps)
+	_toaster(devices, steps)
 	_clean_and_trace(devices, steps)
 	_barley_scatter(devices)
 	_barley_in_place(devices, steps)
@@ -467,7 +468,7 @@ func _days_and_shop(devices: Array) -> void:
 	for day in days:
 		var n := Workshop.devices_on(devices, day).size()
 		_expect(n >= 2 and n <= 3, "day %d brings 2 or 3 gadgets (found %d)" % [day, n])
-	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "barley_brick", "the tutorial gadget comes first on day 1")
+	_expect(Workshop.day_of(devices[0]) == 1 and str(devices[0]["id"]) == "morning_toaster", "the toaster is the first job on day 1")
 	for device in Workshop.devices_on(devices, 1):
 		_expect(Workshop.missing_tools(device, {}).is_empty(), "%s on day 1 needs no shop tools" % device["id"])
 	_expect(Workshop.open_days(devices, {}) == [1], "only day 1 is open on a fresh save")
@@ -546,7 +547,7 @@ func _days_and_shop(devices: Array) -> void:
 func _bench3d(devices: Array, steps: Array) -> void:
 	_expect(_compiles("res://scripts/repair_view_3d.gd"), "3D repair view compiles")
 	_expect(_compiles("res://scripts/gadget_model.gd"), "3D gadget model compiles")
-	_expect(str(devices[0].get("id", "")) == "barley_brick" and not Bench3D.has_model(devices[0]), "the tutorial gadget is the painted Barley Brick")
+	_expect(str(devices[0].get("id", "")) == "morning_toaster" and Bench3D.is_glb(devices[0]), "the first repair is the toaster model")
 	var view = load("res://scripts/repair_view.gd")
 	_expect(view.twist_gain("unscrew", -0.5) > 0.0 and view.twist_gain("unscrew", 0.5) < 0.0, "screws loosen counterclockwise (lefty-loosey)")
 	_expect(view.twist_gain("rescrew", 0.5) > 0.0 and view.twist_gain("rescrew", -0.5) < 0.0, "screws tighten clockwise (righty-tighty)")
@@ -579,8 +580,10 @@ func _bench3d(devices: Array, steps: Array) -> void:
 				if t["visible"] and Bench3D.VIEW.grow(-float(t["radius"])).has_point(t["center"]):
 					reached = true
 					break
-				o = Bench3D.spin(o, View3D.turn_direction(o, t["normal"]) * 40.0)
+				o = Bench3D.spin(o, View3D.turn_direction(o, t["normal"], t["local"]) * 40.0)
 			_expect(reached, "%s: the turn arrow leads to %s" % [label, sid])
+		if Bench3D.is_glb(device):
+			continue
 		# Inside pieces stay out of reach until the cover is off.
 		var opened = RepairSession.new(device, steps)
 		while opened.current_step() != "clean" and not opened.is_complete():
@@ -589,7 +592,7 @@ func _bench3d(devices: Array, steps: Array) -> void:
 		var seen := Bench3D.targets(device, opened, back, {})
 		_expect(not seen.is_empty() and seen.all(func(t): return t["visible"]), "%s dust shows from the back once the cover is off" % label)
 		_expect(Bench3D.hit(seen, seen[0]["center"]).get("id", "") == seen[0]["id"], "%s dust can be touched where it is drawn" % label)
-	_expect(modeled == 0, "the shipped gadgets are flat; the 3D bench is checked with a fixture")
+	_expect(modeled == 1, "the toaster is the one shipped 3D gadget")
 	var fixture = DataBank.read_json("res://tests/fixture_model.json")
 	_expect(fixture is Dictionary and Bench3D.has_model(fixture), "a modeled fixture still exercises the 3D bench")
 	if fixture is Dictionary:
@@ -632,6 +635,82 @@ func _sample_traces() -> Dictionary:
 		},
 		"lines": [["a", "b"], ["b", "c"], ["d", "e"], ["e", "f"], ["a", "d"], ["b", "e"]],
 	}
+
+
+## The toaster: take-apart in the model order, cleaning swaps the albedo,
+## and the pieces go back in a valid order that is not only the hint order.
+func _toaster(devices: Array, steps: Array) -> void:
+	var device: Dictionary = {}
+	for entry in devices:
+		if str(entry.get("id", "")) == "morning_toaster":
+			device = entry
+	_expect(not device.is_empty(), "the toaster is in the catalog")
+	if device.is_empty():
+		return
+	_expect(int(device.get("order", 99)) == 0 and int(device.get("day", 0)) == 1, "a new game's first job is the toaster")
+	var barley: Dictionary = {}
+	for entry in devices:
+		if str(entry.get("id", "")) == "barley_brick":
+			barley = entry
+	_expect(not Bench3D.has_model(barley) and int(barley.get("order", 0)) == 1, "Barley Brick stays the painted day-1 tutorial")
+	var preset := FileAccess.get_file_as_string("res://export_presets.cfg")
+	_expect(preset.find("assets/models/toaster/*.png.bin") >= 0, "the Android export packs the toaster PNG sidecars")
+	var glb := FileAccess.get_file_as_bytes(str(device["model"]["glb"]))
+	_expect(glb.size() > 64 and glb.slice(0, 4).get_string_from_ascii() == "glTF", "the toaster model is a binary glTF")
+	var json_chunk := glb.slice(20, 20 + glb.decode_u32(12)).get_string_from_utf8()
+	_expect(json_chunk.find("\"images\"") < 0, "the toaster glTF does not embed a second copy of the textures")
+	for key in device["model"]["textures"].keys():
+		var raw := FileAccess.get_file_as_bytes(str(device["model"]["textures"][key]))
+		var image := Image.new()
+		_expect(raw.size() > 8 and raw[0] == 0x89 and raw[1] == 0x50 and image.load_png_from_buffer(raw) == OK, "toaster %s sidecar is a real PNG" % key)
+	var GadgetModel = load("res://scripts/gadget_model.gd")
+	var model = GadgetModel.new()
+	model.build(device)
+	var names := ["toaster_shell", "toaster_base_plate", "toaster_top_trim", "toaster_crumb_tray", "toaster_lever", "toaster_knob", "toaster_button_panel", "toaster_heating_element", "toaster_bread_carriage", "toaster_cord", "toaster_screw_s0", "toaster_screw_s1", "toaster_screw_s2", "toaster_screw_s3"]
+	for node_name in names:
+		_expect(model.broken_nodes.has(node_name), "the toaster keeps the %s pivot" % node_name)
+	_expect(model.fixed_nodes.has("toaster_lever") and model.fixed_nodes.has("toaster_knob") and model.fixed_nodes.has("toaster_cord"), "the fixed lever, knob and cord are loaded")
+	_expect(model.dirty_tex != null and model.body_mat.albedo_texture == model.dirty_tex, "the toaster starts on the dirty albedo")
+	var blocked = RepairSession.new(device, steps)
+	_expect(_until(blocked, "open_shell"), "the toaster reaches take-apart")
+	blocked.pick_tool("pry")
+	_expect(not blocked.lift_panel("shell"), "the shell cannot come off before the base, tray and cord")
+	_expect(blocked.lift_panel("knob"), "the knob can come off at any time")
+	var apart = RepairSession.new(device, steps)
+	_expect(_until(apart, "open_shell"), "a fresh toaster reaches take-apart")
+	apart.pick_tool("pry")
+	for piece_id in ["base_plate", "crumb_tray", "cord", "shell", "top_trim", "lever", "bread_carriage", "heating_element", "knob", "button_panel"]:
+		_expect(apart.lift_panel(piece_id), "the toaster's %s comes off in order" % piece_id)
+	_expect(apart.shell_open, "the toaster is fully apart")
+	_expect(apart.current_step() == "clean", "cleaning comes after the toaster is apart")
+	apart.pick_tool("hand")
+	_expect(not apart.clean("shell"), "the shell is not wiped with a bare hand")
+	apart.pick_tool("sponge")
+	for part in device.get("clean_parts", []):
+		_expect(apart.clean(str(part.get("id", ""))), "the sponge cleans the %s" % part.get("id", ""))
+	_expect(apart.current_step() != "clean", "the toaster leaves cleaning once every piece is wiped")
+	model.sync(apart, {}, {}, {}, {}, false, 0.016, 1.0)
+	_expect(model.using_clean_albedo and model.body_mat.albedo_texture == model.clean_tex, "cleaning swaps the dirty albedo for the clean one")
+	var dirty_px: Color = model.dirty_tex.get_image().get_pixel(400, 400)
+	var clean_px: Color = model.clean_tex.get_image().get_pixel(400, 400)
+	_expect(dirty_px != clean_px, "the clean albedo is a different painting")
+	_expect(_until(apart, "close_shell"), "the toaster reaches reassembly")
+	var guard := 0
+	while apart.current_step() == "close_shell" and guard < 20:
+		guard += 1
+		var ready: Array = MatParts.returnable(apart)
+		if ready.is_empty():
+			break
+		var pick: Dictionary = ready[ready.size() - 1]
+		if not apart.return_panel(str(pick.get("id", ""))):
+			break
+	_expect(apart.shell_closed, "the toaster goes back together in a valid order that is not only the hint")
+	_expect(_until(apart, "power_on") and apart.power_on(), "the reassembled toaster powers on")
+	model.sync(apart, {}, {}, {}, {}, false, 0.016, 1.0)
+	_expect(model.fixed_nodes["toaster_lever"].visible and not model.broken_nodes["toaster_lever"].visible, "the bent lever is replaced by the fixed one")
+	_expect(model.fixed_nodes["toaster_knob"].visible and not model.broken_nodes["toaster_knob"].visible, "the loose knob is replaced by the fixed one")
+	_expect(model.fixed_nodes["toaster_cord"].visible and not model.broken_nodes["toaster_cord"].visible, "the frayed cord comes back mended")
+	model.free()
 
 
 func _clean_and_trace(devices: Array, steps: Array) -> void:

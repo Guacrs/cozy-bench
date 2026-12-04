@@ -59,6 +59,8 @@ static func _draw_native(ci: CanvasItem, device: Dictionary, body: Rect2, opened
 			_keypad(ci, body, body_color, accent, screen, powered, t)
 		"speaker":
 			_speaker(ci, body, body_color, accent, screen, powered, t)
+		"toaster":
+			_toaster(ci, body, body_color, accent, powered)
 		_:
 			if str(device.get("art", "")) == "brick":
 				_brick(ci, body, body_color, accent, screen, powered, t)
@@ -399,6 +401,24 @@ static func _speaker(ci: CanvasItem, body: Rect2, body_color: Color, accent: Col
 		Paint.glow(ci, c, 150, Color(accent.r, accent.g, accent.b, 0.2 * beat))
 	Paint.dome(ci, body.position + Vector2(96, 320), 18, accent)
 	Paint.dome(ci, body.position + Vector2(body.size.x - 96, 320), 18, accent.darkened(0.15))
+
+
+## A small chrome toaster for the job card. The repair itself uses the 3D model.
+static func _toaster(ci: CanvasItem, body: Rect2, body_color: Color, accent: Color, powered: bool) -> void:
+	var chrome := body_color.lightened(0.16)
+	var shell := Rect2(body.position + Vector2(90, 48), Vector2(body.size.x - 180, body.size.y - 90))
+	Paint.round_rect(ci, shell, 28, chrome, body_color.darkened(0.28))
+	Paint.round_outline(ci, shell, 28, Color("2a2420"), 4.0)
+	for i in 2:
+		var slot := Rect2(shell.position + Vector2(28 + i * (shell.size.x * 0.46), 22), Vector2(shell.size.x * 0.38, 16))
+		Paint.round_rect(ci, slot, 6, Color("2a2420"), Color("1a1612"))
+	var lever := Rect2(shell.position + Vector2(-26, shell.size.y * 0.28), Vector2(22, shell.size.y * 0.42))
+	Paint.round_rect(ci, lever, 8, accent, accent.darkened(0.35))
+	var knob := shell.position + Vector2(shell.size.x + 16, shell.size.y * 0.72)
+	ci.draw_circle(knob, 16, accent.darkened(0.15))
+	ci.draw_circle(knob, 7, Color("f6ebd7"))
+	if powered:
+		Paint.glow(ci, shell.get_center(), 90, Color(1, 0.72, 0.4, 0.4))
 
 
 ## Handles that peek out from under the housing.
