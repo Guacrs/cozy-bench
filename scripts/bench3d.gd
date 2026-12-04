@@ -28,6 +28,44 @@ static func has_model(device: Dictionary) -> bool:
 	return device.get("model", null) is Dictionary
 
 
+## A gadget whose pieces come from a .glb instead of the box builder.
+static func is_glb(device: Dictionary) -> bool:
+	return has_model(device) and str(device["model"].get("glb", "")) != ""
+
+
+static func model_scale(device: Dictionary) -> float:
+	return maxf(0.01, float(device.get("model", {}).get("scale", 1.0)))
+
+
+static func _vec(value) -> Vector3:
+	if value is Array and value.size() >= 3:
+		return Vector3(float(value[0]), float(value[1]), float(value[2]))
+	return Vector3.ZERO
+
+
+static func piece_spec(device: Dictionary, node_name: String) -> Dictionary:
+	var spec = device.get("model", {}).get("pieces", {}).get(node_name, {})
+	return spec if spec is Dictionary else {}
+
+
+static func piece_point(device: Dictionary, node_name: String) -> Vector3:
+	return _vec(piece_spec(device, node_name).get("local", [0, 0, 0])) * model_scale(device)
+
+
+static func piece_normal(device: Dictionary, node_name: String) -> Vector3:
+	var n := _vec(piece_spec(device, node_name).get("normal", [0, 0, 1]))
+	return n.normalized() if n.length() > 0.01 else Vector3(0, 0, 1)
+
+
+static func face_for_normal(n: Vector3) -> String:
+	var a := n.abs()
+	if a.y >= a.x and a.y >= a.z:
+		return "top" if n.y >= 0.0 else "bottom"
+	if a.x >= a.z:
+		return "right" if n.x >= 0.0 else "left"
+	return "front" if n.z >= 0.0 else "back"
+
+
 static func size_of(device: Dictionary) -> Vector3:
 	var s: Array = device["model"].get("size", [3.4, 2.0, 0.6])
 	return Vector3(float(s[0]), float(s[1]), float(s[2]))
@@ -88,7 +126,17 @@ static func screw_spec(device: Dictionary, id: String) -> Dictionary:
 
 static func screw_point(device: Dictionary, id: String) -> Vector3:
 	var spec := screw_spec(device, id)
+	if spec.has("local"):
+		return _vec(spec.get("local", [])) * model_scale(device)
 	return face_point(device, str(spec.get("face", "back")), spec.get("at", [0, 0]))
+
+
+static func screw_normal(device: Dictionary, id: String) -> Vector3:
+	var spec := screw_spec(device, id)
+	if spec.has("normal"):
+		var n := _vec(spec.get("normal", []))
+		return n.normalized() if n.length() > 0.01 else Vector3(0, -1, 0)
+	return normal_of(str(spec.get("face", "back")))
 
 
 ## The orientation that turns a face squarely toward the camera.
@@ -145,6 +193,8 @@ static func radius_px(depth: float, units: float, view: Rect2 = VIEW) -> float:
 ## whether it is turned toward the player. Hidden pieces are still listed so
 ## the screen can say "turn it over".
 static func targets(device: Dictionary, session, orient: Basis, seated: Dictionary, view: Rect2 = VIEW) -> Array:
+	if is_glb(device):
+		return _glb_targets(device, session, orient, seated, view)
 	var out: Array = []
 	var step: String = session.current_step()
 	var opened: bool = session.shell_open and not session.shell_closed
@@ -178,6 +228,45 @@ static func targets(device: Dictionary, session, orient: Basis, seated: Dictiona
 					out.append(_entry("slot_for_%s" % pid, inside_point(device, str(part.get("slot", ""))), Vector3(0, 0, -1), HIT_UNITS, orient, view, opened))
 		"place_sticker":
 			out.append(_entry("sticker_spot", inside_point(device, "slot_sticker"), Vector3(0, 0, -1), HIT_UNITS, orient, view, opened))
+	return out
+
+
+## File-model targets. Pieces keep their exported pivots, scaled with the root.
+## Cleaning is the painted close-up, so it has no 3D grime spots.
+static func _glb_targets(device: Dictionary, session, orient: Basis, seated: Dictionary, view: Rect2) -> Array:
+	var out: Array = []
+	var step: String = session.current_step()
+	var opened: bool = session.shell_open and not session.shell_closed
+	var MatParts = load("res://scripts/mat_parts.gd")
+	match step:
+		"unscrew", "rescrew":
+			for raw in device.get("screws", []):
+				var id := str(raw)
+				var gone: bool = session.screws_out.get(id, false) if step == "unscrew" else (session.screws_in.get(id, false) or not seated.has(id))
+				if gone:
+					continue
+				out.append(_entry("screw_%s" % id, screw_point(device, id), screw_normal(device, id), HIT_UNITS, orient, view, true))
+		"open_shell":
+			for part in MatParts.liftable(session):
+				var pid := str(part.get("id", ""))
+				var node := str(part.get("model_piece", ""))
+				out.append(_entry("lift_%s" % pid, piece_point(device, node), piece_normal(device, node), HIT_UNITS, orient, view, true))
+		"close_shell":
+			out.append(_entry("shell", Vector3.ZERO, Vector3(0, 0, 1), LID_HIT_UNITS, orient, view, true))
+		"diagnose", "swap_parts":
+			for part in device.get("parts", []):
+				var pid := str(part.get("id", ""))
+				var node := "toaster_%s" % pid
+				var local := piece_point(device, node)
+				var n := piece_normal(device, node)
+				if step == "diagnose":
+					var slot := str(part.get("slot", ""))
+					if not session.tested.get(slot, false):
+						out.append(_entry("probe_%s" % slot, local, n, HIT_UNITS, orient, view, opened))
+				elif not session.broken_out.get(pid, false):
+					out.append(_entry("broken_%s" % pid, local, n, HIT_UNITS, orient, view, opened))
+				elif not session.installed.get(pid, false):
+					out.append(_entry("slot_for_%s" % pid, local, n, HIT_UNITS, orient, view, opened))
 	return out
 
 
@@ -238,6 +327,9 @@ static func validate(device: Dictionary, steps: Array) -> PackedStringArray:
 			errors.append("%s uses the %s layer, which the 3D bench cannot show yet" % [id, step])
 	if not FileAccess.file_exists("res://scripts/repair_view_3d.gd"):
 		errors.append("the 3D bench script is missing")
+	if is_glb(device):
+		_validate_glb(errors, device, id)
+		return errors
 
 	# Screws: on a real face, inside its edges, big enough and apart once turned to the player.
 	var by_face := {}
@@ -299,6 +391,79 @@ static func validate(device: Dictionary, steps: Array) -> PackedStringArray:
 	return errors
 
 
+## A file model may keep every screw on the underside. Pieces that can be
+## touched in the same step still need 72 px between them once that side is up.
+static func _validate_glb(errors: PackedStringArray, device: Dictionary, id: String) -> void:
+	var model: Dictionary = device["model"]
+	if not FileAccess.file_exists(str(model.get("glb", ""))):
+		errors.append("%s model file is missing" % id)
+	var pieces: Dictionary = model.get("pieces", {})
+	var screws: Dictionary = model.get("screws", {})
+	var by_face := {}
+	for raw in device.get("screws", []):
+		var sid := str(raw)
+		var spec = screws.get(sid, null)
+		if not (spec is Dictionary) or not (spec.get("local", []) is Array) or spec["local"].size() != 3:
+			errors.append("%s screw %s has no pivot on the model" % [id, sid])
+			continue
+		if not (spec.get("normal", []) is Array) or spec["normal"].size() != 3:
+			errors.append("%s screw %s needs a normal" % [id, sid])
+			continue
+		var face := face_for_normal(_vec(spec["normal"]))
+		if not by_face.has(face):
+			by_face[face] = []
+		by_face[face].append(screw_point(device, sid))
+	for face in by_face.keys():
+		_check_group(errors, by_face[face], normal_of(face), framed(face, by_face[face]), HIT_UNITS, "%s %s screws" % [id, face])
+	var panels: Array = []
+	var after := {}
+	for part in device.get("mat_parts", []):
+		if not (part is Dictionary) or str(part.get("role", "")) != "panel":
+			continue
+		var node := str(part.get("model_piece", ""))
+		var spec = pieces.get(node, null)
+		if not (spec is Dictionary) or not (spec.get("local", []) is Array) or spec["local"].size() != 3:
+			errors.append("%s piece %s has no pivot on the model" % [id, node])
+			continue
+		if not (spec.get("normal", []) is Array) or spec["normal"].size() != 3:
+			errors.append("%s piece %s needs a normal" % [id, node])
+			continue
+		panels.append(part)
+		after[str(part.get("id", ""))] = part.get("after", [])
+		var face := face_for_normal(_vec(spec["normal"]))
+		var spot: Array = [piece_point(device, node)]
+		_check_group(errors, spot, normal_of(face), framed(face, spot), HIT_UNITS, "%s %s" % [id, str(part.get("id", ""))])
+	for i in panels.size():
+		for j in range(i + 1, panels.size()):
+			var a := str(panels[i].get("id", ""))
+			var b := str(panels[j].get("id", ""))
+			if _waits_on(a, b, after) or _waits_on(b, a, after):
+				continue
+			var na := str(panels[i].get("model_piece", ""))
+			var nb := str(panels[j].get("model_piece", ""))
+			var fa := face_for_normal(_vec(pieces[na]["normal"]))
+			var fb := face_for_normal(_vec(pieces[nb]["normal"]))
+			if fa != fb:
+				continue
+			var pair: Array = [piece_point(device, na), piece_point(device, nb)]
+			_check_group(errors, pair, normal_of(fa), framed(fa, pair), HIT_UNITS, "%s %s and %s" % [id, a, b])
+
+
+static func _waits_on(piece_id: String, other_id: String, after: Dictionary) -> bool:
+	var seen := {}
+	var stack: Array = [piece_id]
+	while not stack.is_empty():
+		var cur := str(stack.pop_back())
+		if seen.has(cur):
+			continue
+		seen[cur] = true
+		for dep in after.get(cur, []):
+			if str(dep) == other_id:
+				return true
+			stack.append(str(dep))
+	return false
+
+
 static func _face_half(s: Vector3, face: String) -> Vector2:
 	match face:
 		"front", "back":
@@ -308,14 +473,60 @@ static func _face_half(s: Vector3, face: String) -> Vector2:
 	return Vector2(s.z, s.y) * 0.5
 
 
+## Square-on to a face, then nudge until every piece sits fully in the bench view.
+## A tall piece like the toaster lever starts above the portrait frame.
+static func framed(face: String, points: Array) -> Basis:
+	var o := showcase(face)
+	if points.is_empty():
+		return o
+	var normal := normal_of(face)
+	for _i in 48:
+		if _group_inside(o, points, normal):
+			return o
+		var worst: Vector3 = points[0]
+		var worst_d := -1.0
+		for local in points:
+			var p := project(o, local)
+			var d := Vector2(p.x, p.y).distance_to(VIEW.get_center())
+			if d > worst_d:
+				worst_d = d
+				worst = local
+		o = spin(o, turn_hint(o, normal, worst) * 12.0)
+	return o
+
+
+static func _group_inside(o: Basis, points: Array, normal: Vector3) -> bool:
+	for local in points:
+		var p := project(o, local)
+		var r := radius_px(p.z, HIT_UNITS)
+		if not faces_camera(o, local, normal) or not VIEW.grow(-r).has_point(Vector2(p.x, p.y)):
+			return false
+	return true
+
+
+## Which way to drag so this normal turns toward the camera. Once the face is
+## close, keep dragging until `local` itself is fully inside the bench view.
+static func turn_hint(o: Basis, normal: Vector3, local: Vector3 = Vector3.INF) -> Vector2:
+	var n := o * normal
+	if local != Vector3.INF:
+		var p := project(o, local)
+		var r := radius_px(p.z, HIT_UNITS)
+		var at := Vector2(p.x, p.y)
+		if not VIEW.grow(-r).has_point(at):
+			var delta := at - VIEW.get_center()
+			var dir := Vector2(0.0, 1.0 if delta.y < 0.0 else -1.0) if absf(delta.y) >= absf(delta.x) else Vector2(-1.0 if delta.x > 0.0 else 1.0, 0.0)
+			if faces_camera(spin(o, dir * 12.0), local, normal):
+				return dir
+	if absf(n.x) >= absf(n.y) or (absf(n.x) < 0.2 and absf(n.y) < 0.2):
+		return Vector2(-1.0 if n.x > 0.0 else 1.0, 0.0)
+	return Vector2(0.0, 1.0 if n.y > 0.0 else -1.0)
+
+
 static func _check_group(errors: PackedStringArray, points: Array, normal: Vector3, orient: Basis, units: float, label: String) -> void:
 	var circles: Array = []
 	for local in points:
 		var p := project(orient, local)
-		var r := units / p.z * focal(VIEW)
-		if r * 2.0 < MIN_HIT_PX * 2.0:
-			errors.append("%s are smaller than 72 px on screen" % label)
-			return
+		var r := radius_px(p.z, units, VIEW)
 		if not faces_camera(orient, local, normal):
 			errors.append("%s do not face the player when their side is turned up" % label)
 			return

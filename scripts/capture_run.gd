@@ -98,13 +98,12 @@ func _enter(stage: String) -> bool:
 
 
 func _open_barley() -> bool:
-	if Catalog.devices.is_empty():
-		return false
-	var device: Dictionary = Catalog.devices[0]
-	if str(device.get("id", "")) != "barley_brick":
-		return false
-	shell._open_device(device)
-	return shell.repair != null and shell.repair.arrival.visible
+	for device in Catalog.devices:
+		if str(device.get("id", "")) != "barley_brick":
+			continue
+		shell._open_device(device)
+		return shell.repair != null and shell.repair.arrival.visible
+	return false
 
 
 func _show_closed_bench() -> bool:

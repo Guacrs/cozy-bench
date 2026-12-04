@@ -38,7 +38,7 @@ if grep -q "FATAL EXCEPTION" "$LOG"; then
   grep -n -A 40 "FATAL EXCEPTION" "$LOG" | head -160
   exit 1
 fi
-if ! grep -q "COZY_BENCH_READY devices=15" "$LOG"; then
+if ! grep -q "COZY_BENCH_READY devices=16" "$LOG"; then
   echo "Main scene did not report 15 devices"
   grep -i -E "godot|cozy|AndroidRuntime" "$LOG" | tail -120
   exit 1

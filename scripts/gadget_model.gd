@@ -29,6 +29,15 @@ var trace_gap: MeshInstance3D
 ## vanishes at once and the mat piece carries on, so there is only ever one.
 var cover_to_mat := false
 var _ink_shader: Shader
+## A file model (a .glb). Procedural gadgets leave this false.
+var from_glb := false
+var broken_nodes := {}
+var fixed_nodes := {}
+var body_mat: StandardMaterial3D
+var fixed_mat: StandardMaterial3D
+var dirty_tex: Texture2D
+var clean_tex: Texture2D
+var using_clean_albedo := false
 
 
 func build(p_device: Dictionary) -> void:
@@ -43,7 +52,18 @@ func build(p_device: Dictionary) -> void:
 	piece_dirt.clear()
 	trace_gap = null
 	device = p_device
+	from_glb = false
+	broken_nodes = {}
+	fixed_nodes = {}
+	body_mat = null
+	fixed_mat = null
+	dirty_tex = null
+	clean_tex = null
+	using_clean_albedo = false
 	cover_to_mat = false
+	if Bench3D.is_glb(device):
+		_build_glb()
+		return
 	for part in device.get("mat_parts", []):
 		if part is Dictionary and str(part.get("model_piece", "")) == "cover":
 			cover_to_mat = true
@@ -160,6 +180,9 @@ func _add_screws() -> void:
 ## Puts every piece where the session says it is. twist holds how far each
 ## screw has turned (radians); seated lists screws set back in their holes.
 func sync(session, twist: Dictionary, seated: Dictionary, dirt: Dictionary, readings: Dictionary, sticker_loose: bool, delta: float, needed_turn: float) -> void:
+	if from_glb:
+		_sync_glb(session)
+		return
 	var opened: bool = session.shell_open and not session.shell_closed
 	if cover_to_mat:
 		# The shell leaves as soon as its own piece is pried, even if more
@@ -439,3 +462,147 @@ func _cyl(parent: Node3D, radius: float, height: float, at: Vector3, color: Colo
 	mi.material_override = _mat(color)
 	parent.add_child(mi)
 	return mi
+
+
+## A real glTF gadget. Each child mesh keeps the pivot it was exported with.
+## Textures are PNG sidecars, not the images inside the file: the slim release
+## template cannot decode the WebP that Godot would pack from an imported PNG.
+func _build_glb() -> void:
+	from_glb = true
+	var model: Dictionary = device.get("model", {})
+	var scale := Bench3D.model_scale(device)
+	var tex: Dictionary = model.get("textures", {})
+	dirty_tex = _png_tex(str(tex.get("dirty", "")))
+	clean_tex = _png_tex(str(tex.get("clean", "")))
+	var normal := _png_tex(str(tex.get("normal", "")))
+	var orm := _png_tex(str(tex.get("orm", "")))
+	var fixed_albedo := _png_tex(str(tex.get("fixed", "")))
+	body_mat = _lit_mat(dirty_tex, normal, orm)
+	fixed_mat = _lit_mat(fixed_albedo, normal, orm)
+	var broken := _instance_glb(str(model.get("glb", "")), scale)
+	if broken != null:
+		_collect_meshes(broken, broken_nodes)
+		for node_name in broken_nodes.keys():
+			(broken_nodes[node_name] as MeshInstance3D).material_override = body_mat
+	var fixed := _instance_glb(str(model.get("fixed", "")), scale)
+	if fixed != null:
+		var found := {}
+		_collect_meshes(fixed, found)
+		for node_name in ["toaster_lever", "toaster_knob", "toaster_cord"]:
+			if not found.has(node_name):
+				continue
+			var mesh := found[node_name] as MeshInstance3D
+			mesh.material_override = fixed_mat
+			mesh.visible = false
+			fixed_nodes[node_name] = mesh
+		for node_name in found.keys():
+			if not fixed_nodes.has(node_name):
+				(found[node_name] as MeshInstance3D).visible = false
+
+
+func _instance_glb(path: String, scale: float) -> Node3D:
+	if path.is_empty() or not ResourceLoader.exists(path):
+		push_error("toaster model missing: %s" % path)
+		return null
+	var packed = load(path)
+	if not packed is PackedScene:
+		push_error("toaster model did not import: %s" % path)
+		return null
+	var root := (packed as PackedScene).instantiate() as Node3D
+	if root == null:
+		return null
+	root.scale = Vector3.ONE * scale
+	add_child(root)
+	return root
+
+
+func _collect_meshes(node: Node, into: Dictionary) -> void:
+	if node is MeshInstance3D and str(node.name).begins_with("toaster_"):
+		into[str(node.name)] = node
+	for child in node.get_children():
+		_collect_meshes(child, into)
+
+
+func _png_tex(path: String) -> Texture2D:
+	if path.is_empty():
+		return null
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var image := Image.new()
+	if bytes.is_empty() or image.load_png_from_buffer(bytes) != OK:
+		push_error("toaster texture is not a PNG: %s" % path)
+		return null
+	return ImageTexture.create_from_image(image)
+
+
+## Lit quilted metal. The ink-wash shader has no texture slot, so the painted
+## atlas stays on a compatibility material and the view raises the ambient light.
+func _lit_mat(albedo: Texture2D, normal: Texture2D, orm: Texture2D) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = albedo
+	mat.albedo_color = Color.WHITE
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if normal != null:
+		mat.normal_enabled = true
+		mat.normal_texture = normal
+	if orm != null:
+		mat.metallic = 1.0
+		mat.metallic_texture = orm
+		mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+		mat.roughness = 1.0
+		mat.roughness_texture = orm
+		mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		mat.ao_enabled = true
+		mat.ao_light_affect = 0.35
+		mat.ao_texture = orm
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	return mat
+
+
+func _sync_glb(session) -> void:
+	var clean := _glb_clean(session)
+	using_clean_albedo = clean
+	if body_mat != null and clean and clean_tex != null:
+		body_mat.albedo_texture = clean_tex
+	elif body_mat != null and dirty_tex != null:
+		body_mat.albedo_texture = dirty_tex
+	for node_name in broken_nodes.keys():
+		var id := _piece_id(str(node_name))
+		var show := _piece_showing(session, id, str(node_name))
+		var mend := show and _piece_mended(session, id)
+		(broken_nodes[node_name] as MeshInstance3D).visible = show and not mend
+		if fixed_nodes.has(node_name):
+			(fixed_nodes[node_name] as MeshInstance3D).visible = mend
+
+
+func _glb_clean(session) -> bool:
+	if session.grime_done.is_empty():
+		return false
+	for flag in session.grime_done.values():
+		if not flag:
+			return false
+	return true
+
+
+func _piece_id(node_name: String) -> String:
+	if node_name.begins_with("toaster_screw_"):
+		return node_name.trim_prefix("toaster_screw_")
+	return node_name.trim_prefix("toaster_")
+
+
+func _piece_showing(session, id: String, node_name: String) -> bool:
+	if node_name.begins_with("toaster_screw_"):
+		var out: bool = session.screws_out.get(id, false)
+		var back: bool = session.screws_in.get(id, false)
+		return (not out) or back
+	return not session.panels_off.get(id, false) or session.panels_back.get(id, false)
+
+
+## The bent lever and loose knob show the fixed mesh once a new one is in.
+## The frayed cord is mended as it goes back on (the tray only holds two parts).
+func _piece_mended(session, id: String) -> bool:
+	if id == "cord":
+		return bool(session.panels_back.get("cord", false))
+	if id == "lever" or id == "knob":
+		return bool(session.installed.get(id, false))
+	return false

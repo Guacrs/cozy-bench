@@ -35,6 +35,8 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 		v.intro.visible = false
 		spins = 0
 		checked.clear()
+		if not MatParts.by_id(device, "back_cover").is_empty():
+			checked["wants_cover"] = true
 		_hidden_until_turned(device)
 		_quiet_and_lefty(device)
 		var result := _play(device)
@@ -56,7 +58,9 @@ func run(main: Node, devices: Array, layout: Dictionary) -> int:
 	if played == 0:
 		_expect(true, "Barley Brick is painted flat art, so no catalog gadget uses the 3D bench")
 		return failures
-	_expect(checked.size() == 3, "the back cover was followed off, through cleaning and back on (%s)" % str(checked.keys()))
+	if checked.has("wants_cover"):
+		checked.erase("wants_cover")
+		_expect(checked.size() == 3, "the back cover was followed off, through cleaning and back on (%s)" % str(checked.keys()))
 	return failures
 
 
@@ -101,8 +105,10 @@ func _quiet_and_lefty(device: Dictionary) -> void:
 		if str(Bench3D.screw_spec(device, str(raw)).get("face", "")) == "back":
 			id = str(raw)
 			break
+	if id.is_empty() and not device.get("screws", []).is_empty():
+		id = str(device["screws"][0])
 	var t := _bring("screw_%s" % id)
-	_expect(not t.is_empty(), "the back screw can be turned into view")
+	_expect(not t.is_empty(), "a screw can be turned into view")
 	if t.is_empty():
 		return
 	_select_tool(str(s.screw_head(id)))
@@ -178,7 +184,7 @@ func _touch(target: String, step: String) -> bool:
 		if t.is_empty():
 			return false
 		_twist(t["center"], step == "unscrew")
-	elif target == "shell":
+	elif target == "shell" or target.begins_with("lift_"):
 		var t := _bring(target)
 		if t.is_empty():
 			return false
@@ -266,7 +272,7 @@ func _bring(id: String) -> Dictionary:
 			return {}
 		if t["visible"] and Bench3D.VIEW.grow(-float(t["radius"])).has_point(t["center"]):
 			return t
-		var dir: Vector2 = View3D.turn_direction(v.orient, t["normal"])
+		var dir: Vector2 = View3D.turn_direction(v.orient, t["normal"], t["local"])
 		var start := Bench3D.VIEW.position + Vector2(24, 24)
 		_btn(start, true)
 		for k in 4:
